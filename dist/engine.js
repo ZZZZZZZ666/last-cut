@@ -1,255 +1,284 @@
 (() => {
   'use strict';
 
-  const KEY = 'last-cut.save.v1';
-  const STAGES = [
-    {name: '最后一位好友', goal: 60, start: 99, end: 99.9},
-    {name: '金币换钻石', goal: 360, start: 99.9, end: 99.999},
-    {name: '提现审核', goal: 1400, start: 99.999, end: 100}
+  // Keep the original arcade save intact. The two versions use different economies.
+  const KEY = 'last-cut.scenario.v2';
+  const REWARD = 10000;
+  const CAP = 3;
+  const REFILL = 20000;
+  const GOAL = 220;
+  const FINAL_GATE = 210;
+  const PHASES = ['新人福利', '好友助力', '冲刺提现', '最后一步'];
+  // Integer effort maps to millionths of a percentage point. A fresh draw gives 24, 20, then 16 points.
+  const CURVE = [[0,0], [10,24000000], [20,44000000], [30,60000000],
+    [50,76000000], [80,92000000], [105,98000000], [120,99000000],
+    [145,99900000], [175,99990000], [FINAL_GATE,99999000], [GOAL,100000000]];
+  const GROUPS = [
+    {id:'family', name:'相亲相爱一家人', power:6},
+    {id:'work', name:'打工人互助群', power:8},
+    {id:'game', name:'周末开黑群', power:7}
   ];
-  const SHOP = {
-    hand: {name: '手动砍价', base: 8, growth: 1.65},
-    friend: {name: '好友助力', base: 12, growth: 1.55},
-    group: {name: '互助群', base: 55, growth: 1.6},
-    bot: {name: '助砍程序', base: 120, growth: 1.75}
-  };
-  const HELP = [
-    {name: '老朋友', weight: 40, base: 2},
-    {name: '老同学', weight: 30, base: 5},
-    {name: '互助群主', weight: 20, base: 9},
-    {name: '平台新客', weight: 10, base: 18}
+  const CONTACTS = [
+    {id:'qiao', name:'小乔', power:17}, {id:'lin', name:'阿林', power:18}, {id:'xu', name:'老徐', power:19}
   ];
-  const COOLDOWN = [25, 20, 15];
-  const TOTAL = STAGES.reduce((sum, item) => sum + item.goal, 0);
-  const OFFLINE_LIMIT = 4 * 3600 * 1000;
-  const MAX_LOG = 32;
-  let storageOK = true;
-  let savedRaw = '';
-  let lastWrite = 0;
+  const NEIGHBORS = [
+    {id:'aunt', name:'王阿姨', power:5}, {id:'chen', name:'小陈', power:6}, {id:'zhou', name:'周叔', power:7}
+  ];
+  const PRODUCTS = [
+    {id:'tea', name:'冰红茶', price:690, item:'ticket'},
+    {id:'tissue', name:'抽纸', price:990, item:'boost'},
+    {id:'cookies', name:'曲奇饼', price:1290, item:'gift'}
+  ];
+  const ITEMS = {ticket:'加抽券', boost:'翻倍卡', gift:'拜访伴手礼'};
+  const DRAW_LABELS = {wheel:['福袋','金元宝','好彩头','幸运星'], card:['红桃','梅花','方片','黑桃']};
+  const DRAW_POWER = {wheel:[7,9,11,13], card:[6,8,12,15]};
   const listeners = new Set();
+  let storageOK = true, seen = null;
 
-  function newState(round, now) {
+  function fresh(round, now) {
     return {
-      version: 1, round, paid: false, coins: 0, earned: 0, clicks: 0, invites: 0,
-      nextInvite: 0, updated: now, levels: {hand: 0, friend: 0, group: 0, bot: 0},
-      log: [{type: 'system', time: now, text: '新人红包已开，只差最后一位好友。'}]
+      version:2, round, day:1, dayActions:0, wallet:20000, cashbackTotal:0, orders:0, effort:0,
+      paid:false, spins:CAP, nextSpinAt:0, draws:0, actions:0, groups:[], contacts:[], neighbors:[],
+      inventory:{ticket:0, boost:0, gift:0}, boostArmed:false, giftArmed:false,
+      log:[{type:'system', time:now, text:'百元红包活动开始，3 次免费抽奖已放进手机。'}]
     };
   }
 
-  let state = newState(1, Date.now());
-
-  function valid(save) {
-    const count = n => Number.isSafeInteger(n) && n >= 0;
-    const positive = n => Number.isFinite(n) && n >= 0;
-    const last = save?.lastInvite;
-    return save && (!last || (count(last.slot) && last.slot < HELP.length && positive(last.amount) && positive(last.multiple))) &&
-      save.version === 1 && count(save.round) && save.round >= 1 &&
-      typeof save.paid === 'boolean' && positive(save.earned) && save.earned <= TOTAL &&
-      (!save.paid || save.earned === TOTAL) && positive(save.coins) && save.coins <= TOTAL &&
-      count(save.clicks) && count(save.invites) && positive(save.updated) && positive(save.nextInvite) &&
-      save.levels && Object.keys(SHOP).every(id => count(save.levels[id]) && save.levels[id] <= 100) &&
-      Array.isArray(save.log) && save.log.every(e => e && positive(e.time) && typeof e.text === 'string' && typeof e.type === 'string');
+  let state = fresh(1, Date.now());
+  const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
+  function valid(s) {
+    if (!s || s.version !== 2) return false;
+    const counters = ['round','day','dayActions','wallet','cashbackTotal','orders','effort','spins','nextSpinAt','draws','actions'];
+    if (!counters.every(k => nonnegative(s[k])) || !s.round || !s.day || s.effort > GOAL || s.spins > CAP) return false;
+    if (typeof s.paid !== 'boolean' || (s.paid && s.effort !== GOAL) ||
+        typeof s.boostArmed !== 'boolean' || typeof s.giftArmed !== 'boolean') return false;
+    return s.inventory && Object.keys(ITEMS).every(id => nonnegative(s.inventory[id])) &&
+      ['groups','contacts','neighbors'].every(k => Array.isArray(s[k]) && s[k].every(id => typeof id === 'string')) &&
+      Array.isArray(s.log) && s.log.every(r => r && nonnegative(r.time) && typeof r.type === 'string' && typeof r.text === 'string');
   }
 
-  function readStorage() {
+  function refresh() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw && raw !== savedRaw) {
-        const data = JSON.parse(raw);
-        if (valid(data)) state = data;
+      if (raw && raw !== seen) {
+        const s = JSON.parse(raw);
+        if (valid(s)) state = s;
       }
-      savedRaw = raw;
-    } catch {
-      storageOK = false;
-    }
+      seen = raw;
+    } catch { storageOK = false; }
   }
 
   function save() {
     try {
       const raw = JSON.stringify(state);
       localStorage.setItem(KEY, raw);
-      savedRaw = raw;
-      lastWrite = Date.now();
+      seen = raw;
       storageOK = true;
-    } catch {
-      storageOK = false;
-    }
+    } catch { storageOK = false; }
   }
 
   function note(type, text, now) {
-    state.log.unshift({type, text, time: now});
-    if (state.log.length > MAX_LOG) state.log.pop();
+    state.log.unshift({type, text, time:now});
+    if (state.log.length > 120) state.log.length = 120;
   }
 
-  function stageInfo() {
-    let progress = state.earned;
-    for (let i = 0; i < STAGES.length; i++) {
-      if (progress < STAGES[i].goal || i === STAGES.length - 1) return {i, progress};
-      progress -= STAGES[i].goal;
+  function progressUnits(effort) {
+    for (let i = 1; i < CURVE.length; i++) {
+      const [end, high] = CURVE[i];
+      if (effort <= end) {
+        const [start, low] = CURVE[i-1];
+        return low + Math.round((high - low) * (effort - start) / (end - start));
+      }
     }
+    return 100000000;
   }
 
-  function permanentBonus() { return 1 + (state.round - 1) * 0.25; }
-  function productionBonus() { return permanentBonus() * (1 + state.levels.bot * 0.25); }
-  function clickPower() { return (1 + state.levels.hand) * productionBonus(); }
-  function autoRate() { return (state.levels.friend + state.levels.group * 6) * productionBonus(); }
-  function price(id) { return Math.ceil(SHOP[id].base * SHOP[id].growth ** state.levels[id]); }
-  function diamonds(earned) { return Math.max(0, Math.min(6, Math.floor((earned - STAGES[0].goal) / 60))); }
-
-  function produce(amount, now) {
-    const before = state.earned;
-    const oldStage = stageInfo().i;
-    state.earned = Math.min(TOTAL, before + amount);
-    const gain = state.earned - before;
-    state.coins += gain;
-    const stage = stageInfo().i;
-    if (oldStage < 1 && stage >= 1) note('stage', '好友够了！每 60 点助力换 1 钻，集齐 6 钻进审核。', now);
-    for (let n = diamonds(before) + 1; n <= diamonds(state.earned); n++) {
-      note('diamond', '60 点助力已换成第 ' + n + ' 颗钻石（' + n + ' / 6）。', now);
-    }
-    if (oldStage < 2 && stage >= 2) note('stage', '六钻集齐，进入提现审核。转盘助力升至基础的三倍。', now);
-    if (state.earned >= TOTAL && before < TOTAL) {
-      note('stage', '审核通过！你的 100 元游戏红包可以领取了。', now);
-    }
-    return gain;
+  function phase() {
+    if (state.effort >= FINAL_GATE) return 3;
+    if (state.effort >= 120) return 2;
+    return state.effort >= 30 ? 1 : 0;
   }
 
-  function accrue(now) {
-    const elapsed = Math.min(OFFLINE_LIMIT, Math.max(0, now - state.updated));
-    state.updated = now;
-    const rate = autoRate();
-    if (!elapsed || !rate || state.earned >= TOTAL) return;
-    const gain = produce(rate * elapsed / 1000, now);
-    if (elapsed >= 60000 && gain >= 1) note('offline', '离开期间，助力队赚了 ' + Math.floor(gain) + ' 人情币。', now);
+  function recharge(now) {
+    if (!state.nextSpinAt || now < state.nextSpinAt) return;
+    const gained = Math.floor((now - state.nextSpinAt) / REFILL) + 1;
+    state.spins = Math.min(CAP, state.spins + gained);
+    state.nextSpinAt = state.spins === CAP ? 0 : state.nextSpinAt + gained * REFILL;
   }
 
-  function snapshot(now = Date.now()) {
-    const {i, progress} = stageInfo();
-    const s = STAGES[i];
-    const ready = state.earned >= TOTAL && !state.paid;
-    const upgrades = {};
-    for (const id of Object.keys(SHOP)) {
-      const cost = price(id);
-      upgrades[id] = {level: state.levels[id], cost, affordable: state.coins >= cost && state.earned < TOTAL};
-    }
+  function targets(options, used, open) {
+    return options.map(({id,name}) => ({id, name, used:used.includes(id), available:open && !used.includes(id)}));
+  }
+
+  function snapshot(now) {
+    const open = state.effort < GOAL;
+    const step = phase();
     return {
-      coins: state.coins, clickPower: clickPower(), autoRate: autoRate(), round: state.round,
-      multiplier: permanentBonus(), stage: i, stageName: s.name, stageProgress: progress, stageGoal: s.goal,
-      percent: state.earned >= TOTAL ? 100 : s.start + (s.end - s.start) * progress / s.goal,
-      ready, paid: state.paid, totalPaid: (state.round - 1 + Number(state.paid)) * 100,
-      clicks: state.clicks, invites: state.invites, inviteCooldown: Math.max(0, Math.ceil((state.nextInvite - now) / 1000)),
-      diamonds: diamonds(state.earned), lastInvite: state.lastInvite ? {...state.lastInvite} : null,
-      helpSlots: HELP.map(s => ({name: s.name, weight: s.weight, multiple: s.base * (1 + i)})),
-      upgrades, log: state.log.map(row => ({...row})), storageOK
+      wallet:state.wallet, cashbackTotal:state.cashbackTotal, reward:REWARD, rewardTotal:(state.round-1+Number(state.paid))*REWARD,
+      progress:progressUnits(state.effort)/1e6, phase:step, phaseName:PHASES[step], ready:!open && !state.paid, paid:state.paid,
+      round:state.round, day:state.day, spins:state.spins, nextSpinAt:state.nextSpinAt,
+      spinWait:Math.max(0, Math.ceil((state.nextSpinAt-now)/1000)), canNextDay:open && state.dayActions > 0,
+      actions:state.actions, orders:state.orders, draws:state.draws, inventory:{...state.inventory},
+      boostArmed:state.boostArmed, giftArmed:state.giftArmed, groups:targets(GROUPS,state.groups,open),
+      contacts:targets(CONTACTS,state.contacts,open), neighbors:targets(NEIGHBORS,state.neighbors,open),
+      products:PRODUCTS.map(p => ({...p})), log:state.log.map(r => ({...r})), storageOK
     };
   }
 
-  function emit(now) {
-    if (listeners.size) {
+  function getState() {
+    const now = Date.now();
+    refresh();
+    recharge(now);
+    return snapshot(now);
+  }
+
+  const fail = text => ({ok:false, delta:0, text});
+  function act(fn, requireOpen = true) {
+    const now = Date.now();
+    refresh();
+    recharge(now);
+    if (requireOpen && state.effort >= GOAL) return fail(state.paid ? '本轮红包已领取。' : '红包已达标，可以领取了。');
+    const result = fn(now);
+    if (result.ok) {
+      save();
       const view = snapshot(now);
       listeners.forEach(fn => fn(view));
     }
-  }
-
-  // Apply purchases and clicks to the latest saved balance, including time spent in another tab.
-  function act(fn) {
-    const now = Date.now();
-    readStorage();
-    accrue(now);
-    const result = fn(now);
-    if (result.ok) save();
-    emit(now);
     return result;
   }
 
-  function finished() {
-    return {ok: false, text: state.paid ? '本轮已经到账。' : '审核已通过，领取你的红包吧。'};
+  function success(type, text, now, extra = {}) {
+    note(type, text, now);
+    return {ok:true, text, delta:0, ...extra};
   }
 
-  function cut() {
+  function advance(type, story, power, now, extra = {}) {
+    const before = progressUnits(state.effort);
+    if (type === 'visit' && state.giftArmed) {
+      power += 8;
+      story += '，伴手礼换来额外助力';
+      state.giftArmed = false;
+    }
+    if (state.boostArmed) {
+      power *= 2;
+      state.boostArmed = false;
+      story += '，翻倍卡生效';
+    }
+    // Always let the player see the advertised final 0.001% before the payout.
+    state.effort = Math.min(state.effort < FINAL_GATE ? FINAL_GATE : GOAL, state.effort + power);
+    state.actions++;
+    state.dayActions++;
+    const after = progressUnits(state.effort);
+    const delta = (after-before)/1e6;
+    const result = success(type, story + '，进度 +' + delta + '%。', now, {delta, progress:after/1e6, ...extra});
+    if (state.effort === GOAL) note('goal', '最后一点凑齐，100 元游戏红包等待领取。', now);
+    return result;
+  }
+
+  function draw(kind) {
     return act(now => {
-      if (state.earned >= TOTAL) return finished();
-      state.clicks++;
-      const gain = produce(clickPower(), now);
-      return {ok: true, amount: gain, text: '砍价成功'};
+      if (!Object.hasOwn(DRAW_LABELS, kind)) return fail('请选择转盘或抽卡。');
+      if (!state.spins) return fail('今日抽奖次数暂时用完，稍等补充或使用加抽券。');
+      state.spins--;
+      if (!state.nextSpinAt) state.nextSpinAt = now + REFILL;
+      const slot = Math.floor(Math.random()*4);
+      const label = DRAW_LABELS[kind][slot];
+      const power = state.draws < 3 ? 10 : DRAW_POWER[kind][slot];
+      state.draws++;
+      return advance(kind, (kind === 'wheel' ? '转盘转到' : '抽到') + '「' + label + '」', power, now, {slot, label});
+    });
+  }
+
+  function social(field, options, type, id, verb) {
+    return act(now => {
+      const who = options.find(t => t.id === id);
+      if (!who) return fail('没有找到这位助力对象。');
+      if (state[field].includes(id)) return fail(type === 'visit' ? '这位邻居今天已经帮过忙了。' : '这位联系人本轮已经助力过了。');
+      state[field].push(id);
+      return advance(type, verb + '「' + who.name + '」成功', who.power, now);
     });
   }
 
   function buy(id) {
     return act(now => {
-      if (!Object.hasOwn(SHOP, id)) return {ok: false, text: '没有这项升级。'};
-      if (state.earned >= TOTAL) return finished();
-      const cost = price(id);
-      if (state.coins < cost) return {ok: false, text: '人情币还差 ' + Math.ceil(cost - state.coins) + ' 枚。'};
-      state.coins -= cost;
-      state.levels[id]++;
-      const text = SHOP[id].name + '升到 Lv.' + state.levels[id] + '。';
-      note('buy', text, now);
-      return {ok: true, text};
+      const p = PRODUCTS.find(item => item.id === id);
+      if (!p) return fail('商店里没有这件商品。');
+      if (state.wallet < p.price) return fail('银行卡余额不足。');
+      const cashback = 200 + Math.floor(Math.random()*101);
+      state.wallet += cashback - p.price;
+      state.cashbackTotal += cashback;
+      state.inventory[p.item]++;
+      state.orders++;
+      state.dayActions++;
+      const text = '购买' + p.name + ' ¥' + (p.price/100).toFixed(2) + '，返现 ¥' + (cashback/100).toFixed(2) + '，得到' + ITEMS[p.item] + '。';
+      return success('buy', text, now, {amount:p.price, cashback, item:p.item});
     });
   }
 
-  function invite() {
+  function use(item) {
     return act(now => {
-      if (state.earned >= TOTAL) return finished();
-      if (state.nextInvite > now) return {ok: false, text: '好友还在赶来的路上。'};
-      let roll = Math.random() * 100;
-      const slot = HELP.findIndex(s => (roll -= s.weight) < 0);
-      const friend = HELP[slot];
-      const stage = stageInfo().i;
-      const multiple = friend.base * (stage + 1);
-      const power = clickPower() * multiple;
-      state.invites++;
-      state.nextInvite = now + COOLDOWN[stage] * 1000;
-      const gain = produce(power, now);
-      state.lastInvite = {slot, multiple, amount: gain};
-      const text = friend.name + '来助力，' + multiple + ' 倍砍力，获得 ' + Number(gain.toFixed(2)) + ' 点助力。';
-      note('invite', text, now);
-      return {ok: true, text, ...state.lastInvite};
+      if (!Object.hasOwn(ITEMS,item) || !state.inventory[item]) return fail('背包中没有这件道具。');
+      if (item === 'ticket') {
+        if (state.spins === CAP) return fail('抽奖次数已满，先抽一次再用券吧。');
+        state.spins++;
+        if (state.spins === CAP) state.nextSpinAt = 0;
+      } else {
+        const key = item === 'boost' ? 'boostArmed' : 'giftArmed';
+        if (state[key]) return fail('已有同类道具待使用。');
+        state[key] = true;
+      }
+      state.inventory[item]--;
+      state.dayActions++;
+      const effect = {ticket:'增加 1 次抽奖机会', boost:'下一次助力翻倍', gift:'下次拜访邻居获得额外助力'};
+      return success('item', '使用' + ITEMS[item] + '，' + effect[item] + '。', now);
+    });
+  }
+
+  function nextDay() {
+    return act(now => {
+      if (!state.dayActions) return fail('今天还没开始活动。');
+      state.day++;
+      state.dayActions = 0;
+      state.neighbors = [];
+      state.spins = CAP;
+      state.nextSpinAt = 0;
+      return success('day', '来到第 ' + state.day + ' 天，邻居可以再次拜访，抽奖次数补满。', now);
     });
   }
 
   function claim() {
     return act(now => {
-      if (state.paid || state.earned < TOTAL) return {ok: false, text: state.paid ? '红包已领取。' : '审核还未完成。'};
+      if (state.paid) return fail('这笔游戏红包已经到账。');
+      if (state.effort !== GOAL) return fail('进度达到 100% 后即可领取。');
+      state.wallet += REWARD;
       state.paid = true;
-      const text = '100 元虚拟红包已到账，下一轮永久效率 +25%。';
-      note('claim', text, now);
-      return {ok: true, text, amount: 100};
-    });
+      return success('claim', '100 元游戏红包到账。', now, {amount:REWARD});
+    }, false);
   }
 
   function newRound() {
     return act(now => {
-      if (!state.paid) return {ok: false, text: '先领取本轮红包。'};
-      state = newState(state.round + 1, now);
-      const text = '第 ' + state.round + ' 轮开张，永久效率 ×' + permanentBonus() + '。';
-      note('round', text, now);
-      return {ok: true, text};
-    });
+      if (!state.paid) return fail('请先完成并领取本轮红包。');
+      const next = fresh(state.round+1, now);
+      for (const key of ['wallet','cashbackTotal','orders','inventory','boostArmed','giftArmed','log']) next[key] = state[key];
+      state = next;
+      return success('round', '第 ' + state.round + ' 轮红包活动开始，银行卡与背包已保留。', now);
+    }, false);
   }
 
-  function tick(write = false) {
-    const now = Date.now();
-    readStorage();
-    accrue(now);
-    if (write || now - lastWrite >= 10000) save();
-    emit(now);
+  refresh();
+  if (!seen) save();
+  function update() {
+    const view = getState();
+    listeners.forEach(fn => fn(view));
   }
-
-  tick(true);
-  window.addEventListener('pagehide', () => tick(true));
-  window.addEventListener('pageshow', () => tick());
-  window.addEventListener('storage', event => { if (event.key === KEY) tick(); });
-  window.setInterval(tick, 250);
-
+  window.addEventListener('storage', e => { if (e.key === KEY) update(); });
+  window.addEventListener('pageshow', update);
+  window.setInterval(update, 1000);
   window.Game = Object.freeze({
-    getState: () => snapshot(),
-    subscribe(fn) {
-      listeners.add(fn);
-      fn(snapshot());
-      return () => listeners.delete(fn);
-    },
-    cut, buy, invite, claim, newRound
+    getState, subscribe(fn) { listeners.add(fn); fn(getState()); return () => listeners.delete(fn); },
+    draw, share:id => social('groups',GROUPS,'share',id,'转发到'),
+    invite:id => social('contacts',CONTACTS,'invite',id,'邀请新客'),
+    visit:id => social('neighbors',NEIGHBORS,'visit',id,'上门拜访'), buy, use, nextDay, claim, newRound
   });
 })();
