@@ -1,0 +1,84 @@
+.gain-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  user-select: none;
+}
+.gain-fx-badge {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  padding: 2px 7px 3px;
+  border: 2px solid #493320;
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 #58331e77;
+  background: #ffdf84;
+  color: #4e351d;
+  line-height: 1.1;
+  white-space: nowrap;
+  animation: gain-fx-rise 1.5s ease-out forwards;
+}
+.gain-fx-value {
+  font: 900 clamp(15px, 2.5vw, 21px)/1.15 Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.gain-fx-major {
+  border-color: #7e4325;
+  background: #fff1a5;
+  box-shadow: 0 0 0 2px #ffc75e, 3px 3px 0 #854b3177;
+  animation-duration: 1.9s;
+}
+.gain-fx-major small {
+  font: 700 12px/1.3 system-ui, sans-serif;
+  color: #794726;
+}
+.gain-fx-badge i {
+  position: absolute;
+  top: 43%;
+  left: var(--gain-x);
+  width: 7px;
+  height: 7px;
+  animation: gain-fx-scatter .7s ease-out forwards;
+}
+.gain-fx-star {
+  background: #ffc13b;
+  clip-path: polygon(33% 0, 66% 0, 66% 33%, 100% 33%, 100% 66%, 66% 66%, 66% 100%, 33% 100%, 33% 66%, 0 66%, 0 33%, 33% 33%);
+}
+.gain-fx-badge .gain-fx-coin {
+  width: 12px;
+  height: 12px;
+  background: url("assets/coin.png") center/contain no-repeat;
+  image-rendering: pixelated;
+}
+.gain-fx-glow {
+  --gain-halo: #eb9c43;
+  animation: gain-fx-pulse .8s ease-out;
+}
+.gain-fx-glow-major {
+  --gain-halo: #edaa32;
+  animation-duration: 1.2s;
+}
+@keyframes gain-fx-rise {
+  0% { opacity: .4; transform: translateY(2px); }
+  12%, 74% { opacity: 1; transform: translateY(-3px); }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes gain-fx-scatter {
+  0% { opacity: 0; transform: translate(0, 1px); }
+  16% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--gain-dx), var(--gain-dy)); }
+}
+@keyframes gain-fx-pulse {
+  24% { box-shadow: 0 0 0 2px var(--gain-halo), 0 0 8px #ffc26488; }
+  100% { box-shadow: 0 0 0 4px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gain-fx-badge, .gain-fx-glow { animation: none; }
+  .gain-fx-badge i { display: none; }
+  .gain-fx-glow { outline: 2px solid #bc853a; outline-offset: 2px; }
+}

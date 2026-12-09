@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5ee"><title>就差一刀！ · 砍价生活模拟器</title><link rel="icon" href="assets/envelope.png"><link rel="stylesheet" href="game.css"><script defer src="engine.js"></script><script defer src="world.js"></script><script defer src="ui.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5ee"><title>就差一刀！ · 砍价生活模拟器</title><link rel="icon" href="assets/envelope.png"><link rel="stylesheet" href="game.css"><script defer src="engine.js"></script><script defer src="world.js"></script><link rel="stylesheet" href="gain-fx.css"><script defer src="gain-fx.js"></script><script defer src="ui.js"></script></head>
 <body>
 <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="scissors" viewBox="0 0 20 20"><path d="M2 2h2v2h2v2h2v2h2v2h2V8h2V6h2V4h2V2h2v4h-2v2h-2v2h-2v2h2v1h2v2h1v3h-2v2h-4v-2h-2v-4H9v4H7v2H3v-2H1v-4h2v-2h4v-2H5V8H3V6H1V2zm12 13v2h3v-2zM4 15v2h3v-2z" fill-rule="evenodd"/></symbol>
@@ -21,21 +21,17 @@
 </defs></svg>
 <header class="top"><div class="topin"><div class="brand"><div class="mark"><svg><use href="#scissors"/></svg></div><div><strong>就差一刀<span>!</span></strong><small>LAST CUT CLUB</small></div></div>
 <nav class="topnav" aria-label="游戏导航"><button class="active" id="fieldNav">游戏现场</button><button id="logNav">行动记录</button></nav><div class="utilities"><button id="audioBtn" title="开启音效" aria-label="开启音效"><svg><use href="#mute"/></svg></button><button id="guide"><svg><use href="#book"/></svg>玩法指南</button></div></div></header>
-<main><div class="pagehead"><div><h1>砍价生活模拟器</h1><p>在手机上领红包，也能走出家门找人砍一刀。</p></div><div class="balances"><div class="balance"><span class="moneyicon"><svg><use href="#walletIcon"/></svg></span><span><small>我的钱包</small><b id="wallet">¥200.00</b></span></div><div class="balance"><span class="cashicon"><img src="assets/coin.png" alt=""></span><span><small>累计返现</small><b id="cashback">¥0.00</b></span></div></div></div>
-<div class="gamegrid">
-<div class="leftcol">
-<section class="worldcard"><div class="sectionhead"><div class="sectiontitle"><i></i><h2>现实场景</h2></div><strong class="daytag" id="day">DAY 01</strong></div>
-<div class="worldframe"><canvas id="world" width="384" height="216" tabindex="0" aria-label="可探索的像素场景，放下手机后使用方向键移动，E 互动"></canvas><div class="maplabel"><svg><use href="#pin"/></svg><b id="place">我的出租屋</b></div><div class="weather"><svg><use href="#sun"/></svg>晴</div></div>
-<div class="worldcontrols"><div class="playerstate"><span class="signal"></span><span id="mode">正在使用手机</span></div><button id="phoneToggle" class="inkbtn"><svg><use href="#phone"/></svg><span>放下手机</span><kbd>Q</kbd></button></div>
-<div id="travel" hidden><div id="destinations"></div></div>
-<div class="keystrip"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span><span><kbd>E</kbd> 互动</span><span class="mousehint">也可以用鼠标点击目的地</span><button id="rest"><svg><use href="#clock"/></svg>过一天</button></div>
-</section>
-<section class="journal" id="journal"><div class="sectionhead"><div class="sectiontitle"><svg><use href="#log"/></svg><h2>行动记录</h2></div><button id="allLogs" class="textbtn">查看全部</button></div><div id="feed"></div></section>
-</div>
-<section class="phonewrap" aria-label="游戏内手机"><div class="device"><div class="screen"><div class="statusbar"><b id="time">09:41</b><i class="notch"></i><span class="radios"><i></i><b></b></span></div><div class="apptop"><button id="appback" hidden aria-label="返回活动主页"><svg><use href="#back"/></svg></button><span class="pdd">拼</span><b id="apptitle">拼多多活动</b><small>模拟</small></div>
+<main><div class="pagehead"><div><h1>砍价生活模拟器</h1><p>放下手里的手机，出门找街坊帮个忙。</p></div><div class="balances"><div class="balance"><span class="moneyicon"><svg><use href="#walletIcon"/></svg></span><span><small>我的钱包</small><b id="wallet">¥200.00</b></span></div><div class="balance"><span class="cashicon"><img src="assets/coin.png" alt=""></span><span><small>累计返现</small><b id="cashback">¥0.00</b></span></div></div></div>
+<section class="worldcard firstperson" id="firstperson" aria-label="第一人称游戏视窗"><div class="sectionhead"><div class="sectiontitle"><i></i><h2>第一人称视角</h2></div><div class="sceneheadright"><span id="day" class="daytag">DAY 01</span><button id="wide" aria-label="展开游戏视野" title="展开游戏视野">⛶</button></div></div>
+<div class="worldframe" id="field"><canvas id="world" width="640" height="360" tabindex="0" aria-label="我的视野。拖动画面环顾，放下手机后用 WASD 走动，左右方向键转身，E 互动。"></canvas>
+<div class="maplabel"><svg><use href="#pin"/></svg><b id="place">我的出租屋</b></div><div class="weather"><svg><use href="#sun"/></svg>晴</div>
+<div class="crosshair" aria-hidden="true"></div><img class="restinghand" src="assets/resting-hand.png" alt="" draggable="false">
+<section class="phonewrap" id="handset" aria-label="我手中的手机"><div class="device"><div class="screen"><div class="statusbar"><b id="time">09:41</b><i class="notch"></i><span class="radios"><i></i><b></b></span></div><div class="apptop"><button id="appback" hidden aria-label="返回活动主页"><svg><use href="#back"/></svg></button><span class="pdd">拼</span><b id="apptitle">拼多多活动</b><small>模拟</small></div>
 <div class="phonecontent" id="view"></div><nav class="dock" aria-label="手机导航"><button data-page="home"><svg><use href="#gift"/></svg>活动</button><button data-page="shop"><svg><use href="#bag"/></svg>商城</button><button data-page="inventory"><svg><use href="#pack"/></svg>背包</button></nav><div class="homebar"></div>
-<div class="lock" id="lock" hidden><img src="assets/phone-icon.png" alt=""><b>手机放在茶几上</b><p id="locktext">现在可以出门找邻居帮忙了。</p><button id="retrieve" class="inkbtn">回到手机旁</button></div>
-</div></div></section>
-</div><footer><span><i></i><span id="saved">本地自动存档</span></span><span>单人模拟游戏 · 所有金额均为虚拟货币</span></footer></main>
+</div></div><img class="holdinghand" src="assets/holding-hand.png" alt="" draggable="false"></section>
+<div class="fp-controls"><div class="fp-mode"><span></span><b id="mode">我正拿着手机</b></div><div class="fp-buttons"><button id="phoneToggle" class="inkbtn"><svg><use href="#phone"/></svg><span>放下手机</span><kbd>Q</kbd></button><button hidden id="interact" class="inkbtn"><span>互动</span><kbd>E</kbd></button></div></div>
+</div>
+<div id="travel" hidden><div id="destinations"></div></div>
+<div class="keystrip"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走动</span><span><kbd>←</kbd><kbd>→</kbd> 转身</span><span><kbd>E</kbd> 互动</span><span class="mousehint">拖动画面环顾 · 点门口前往</span><button id="rest"><svg><use href="#clock"/></svg>过一天</button></div></section><section class="journal" id="journal"><div class="sectionhead"><div class="sectiontitle"><svg><use href="#log"/></svg><h2>行动记录</h2></div><button id="allLogs" class="textbtn">查看全部</button></div><div id="feed"></div></section><footer><span><i></i><span id="saved">本地自动存档</span></span><span>单人模拟游戏 · 所有金额均为虚拟货币</span></footer></main>
 <dialog id="modal"><div class="dialoghead"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭">×</button></div><div id="modalBody"></div></dialog><div class="toast" id="toast" role="status"></div>
 </body></html>
