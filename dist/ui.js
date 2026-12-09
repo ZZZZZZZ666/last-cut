@@ -138,8 +138,12 @@
       button.onclick=()=>resolveVisit(button.dataset.approach);
     }
   }
-  function toggle(){
-    if(world.phone){World.setPhone(false);$('world').focus({preventScroll:true});}
+  function toggle(event){
+    if(world.phone){
+      World.setPhone(false);
+      $('world').focus({preventScroll:true});
+      if(event?.pointerType!=='touch'&&event?.pointerType!=='pen')World.startMouseLook();
+    }
     else if(world.nearby==='phone'){World.setPhone(true);}
     else {World.moveTo('phone');toast(world.place==='street'?'正在回家拿手机。':'正在走向茶几。');}
   }
@@ -155,7 +159,7 @@
     $('lookToggle').textContent=looking?'退出环顾 · Esc':'鼠标环顾';
     $('lookToggle').setAttribute('aria-pressed',String(looking));
     $('firstperson').classList.toggle('mouselook',looking);
-    if(looking)$('mode').textContent=s.lookMode==='hover'?'移动鼠标环顾 · 移出画面可退出':'移动鼠标环顾 · Esc 释放';
+    if(looking)$('mode').textContent=s.lookMode==='hover'?'边缘持续转动 · Esc 释放':'移动鼠标环顾 · Esc 释放';
     $('handset').inert=!s.phone;
     $('handset').setAttribute('aria-hidden',String(!s.phone));
     const targetNames={phone:'拿起手机',exit:'打开家门',home:'回家',neighbor1:'敲王阿姨家的门',neighbor2:'敲小陈家的门',neighbor3:'敲周叔家的门'};
@@ -210,7 +214,7 @@
   });
   $('close').onclick=()=>$('modal').close();$('modalBody').addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))$('modal').close();});
   $('rest').onclick=()=>{openModal('休息到明天','<p class="modalcopy">进入下一天会补满 3 次免费抽奖，邻居也能再次帮忙。今天约好的曲奇要在休息前送到。钱包、进度和背包都会保留。</p><div class="dialog-actions"><button data-dismiss class="softbtn">再玩一会儿</button><button id="sleep" class="inkbtn">过一天</button></div>');$('sleep').onclick=()=>{const r=Game.nextDay();$('modal').close();toast(r.text);};};
-  $('guide').onclick=()=>openModal('玩法指南','<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到 60%。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动。点击场景空处即可用鼠标左右环顾、抬头或低头，Esc 释放鼠标。按住 Shift 点击地面可自动走过去，触屏可拖动环顾。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。曲奇附送的伴手礼也可在邻居门口直接送出，对方仍有可能拒绝。</p><p class="modalcopy">进度自动保存在本浏览器。回家拿起手机后，即可领取达标的虚拟红包。</p>');
+  $('guide').onclick=()=>openModal('玩法指南','<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到 60%。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动。放下手机即可用鼠标连续转身、抬头或低头。若预览窗口无法锁住鼠标，把光标停在场景边缘会持续转动，移回中间停止。Esc 释放鼠标。按住 Shift 点击地面可自动走过去，触屏可拖动环顾。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。曲奇附送的伴手礼也可在邻居门口直接送出，对方仍有可能拒绝。</p><p class="modalcopy">进度自动保存在本浏览器。回家拿起手机后，即可领取达标的虚拟红包。</p>');
   $('allLogs').onclick=()=>openModal('行动记录',logHtml(state.log));$('logNav').onclick=$('allLogs').onclick;$('fieldNav').onclick=()=>document.querySelector('main').scrollIntoView({block:'start'});
   function soundState(){const b=$('audioBtn');b.innerHTML=icon(unmuted?'sound':'mute');b.title=b.ariaLabel=unmuted?'关闭音效':'开启音效';b.setAttribute('aria-pressed',String(unmuted));}
   $('audioBtn').onclick=()=>{unmuted=!unmuted;try{localStorage.setItem('last-cut.sound',unmuted?'on':'off');}catch{}soundState();beep();};

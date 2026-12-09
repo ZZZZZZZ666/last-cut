@@ -376,7 +376,7 @@
     lookMode=mode;hoverLast=null;changed();
   }
   function hoverFallback(attempt){
-    if(attempt!==lockAttempt||!wantsLook||phone||modal())return;
+    if(attempt!==lockAttempt||!wantsLook||phone||modal()||document.pointerLockElement===canvas)return;
     syncMode('hover');
   }
   function stopMouseLook(){
@@ -403,7 +403,25 @@
   }
   function look(dx,dy){
     if(!Number.isFinite(dx)||!Number.isFinite(dy)||(!dx&&!dy))return;
-    yaw=wrap(yaw+dx);pitch=clamp(pitch+dy,-1.15,1.15);changedView=true;changed();
+    const nextPitch=clamp(pitch+dy,-pi/2,pi/2);
+    if(!dx&&nextPitch===pitch)return;
+    yaw=wrap(yaw+dx);pitch=nextPitch;changedView=true;changed();
+  }
+  // With no pointer lock the OS cursor has a finite range. Turn from the
+  // animation clock near either edge, even after pointer events stop arriving.
+  function edgeSpeed(position,start,end){
+    if(end<=start)return 0;
+    const margin=Math.min(76,(end-start)*.14);
+    const left=clamp((start+margin-position)/margin,0,1);
+    const right=clamp((position-end+margin)/margin,0,1);
+    return right*right-left*left;
+  }
+  function advanceEdgeLook(dt){
+    if(lookMode!=='hover'||!hoverLast||dt<=0)return;
+    const rect=canvas.getBoundingClientRect();
+    const dx=edgeSpeed(hoverLast[0],Math.max(0,rect.left),Math.min(innerWidth,rect.right));
+    const dy=edgeSpeed(hoverLast[1],Math.max(0,rect.top),Math.min(innerHeight,rect.bottom));
+    look(dx*2.7*dt,dy*1.65*dt);
   }
   function floorMove(ray){
     if(ray.y>=-.025)return;
@@ -429,7 +447,18 @@
     });
     add(window,'keyup',e=>held.delete(e.key.toLowerCase()));
     add(window,'blur',()=>{stopMouseLook();stop();changed();});add(document,'visibilitychange',()=>{if(document.hidden){stopMouseLook();stop();lastFrame=0;changed();}});
-    add(canvas,'pointerleave',()=>{if(lookMode==='hover')stopMouseLook();});
+    add(document,'pointermove',e=>{
+      if(lookMode!=='hover'||e.pointerType!=='mouse'||phone||modal())return;
+      const previous=hoverLast;
+      hoverLast=[e.clientX,e.clientY];
+      if(previous)look((e.clientX-previous[0])*.0042,(e.clientY-previous[1])*.0042);
+    },true);
+    add(document,'pointerout',e=>{
+      // A fast exit can cross the whole edge band between two move events.
+      if(lookMode==='hover'&&e.pointerType==='mouse'&&e.relatedTarget===null){
+        hoverLast=[e.clientX,e.clientY];
+      }
+    },true);
     add(canvas,'pointerdown',e=>{
       if(modal()||e.button!==0||performance.now()<suppressClickUntil)return;
       if(lookMode==='locked'){
@@ -442,11 +471,7 @@
     });
     add(canvas,'pointermove',e=>{
       if(modal()||lookMode==='locked')return;
-      if(lookMode==='hover'&&e.pointerType==='mouse'){
-        const previous=hoverLast;hoverLast=[e.clientX,e.clientY];
-        if(previous){look((e.clientX-previous[0])*.0042,(e.clientY-previous[1])*.0042);}
-        return;
-      }
+      if(lookMode==='hover'&&e.pointerType==='mouse')return;
       if(!activePointer||activePointer.id!==e.pointerId)return;
       const q=activePointer;
       if(Math.hypot(e.clientX-q.x,e.clientY-q.y)>5)q.drag=true;
@@ -467,6 +492,7 @@
   function approachAngle(target,dt){const a=wrap(target-yaw),rate=dt*4.7;yaw=wrap(yaw+clamp(a,-rate,rate));return Math.abs(a)<.05;}
   function advance(dt){
     if(modal()){if(wantsLook||lookMode!=='off')stopMouseLook();if(held.size||walk){held.clear();walk=false;changed();}return;}
+    advanceEdgeLook(dt);
     const prev=walk;walk=false;
     const rot=Number(held.has('arrowright'))-Number(held.has('arrowleft'));
     if(rot){yaw=wrap(yaw+rot*dt*1.9);changedView=true;}
