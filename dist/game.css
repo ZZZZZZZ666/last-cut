@@ -25,3 +25,4 @@ dialog{width:min(430px,calc(100% - 28px));max-height:85dvh;overflow:auto;border:
 .outcome.unanswered{border-color:#b08c67;background:#f4ebdd;color:#725841}
 .firstperson.exploring .phonewrap{transition:transform .24s ease-in,opacity .22s,visibility 0s .24s}
 @media(prefers-reduced-motion:reduce){.firstperson.exploring .phonewrap{transition:none}}
+.mouselook .worldframe canvas{cursor:crosshair}.fp-buttons{flex-wrap:wrap}#lookToggle[aria-pressed=true]{background:#e2eddb}@media(max-width:440px){.fp-buttons .inkbtn{padding:6px 7px;font-size:12px;gap:4px}.fp-buttons .inkbtn kbd{display:none}}

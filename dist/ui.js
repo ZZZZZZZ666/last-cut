@@ -25,7 +25,7 @@
     }catch{}
   }
   function toast(t){$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').classList.remove('on'),2600);}
-  function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
+  function openModal(title,html){World.stopMouseLook();$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
   function celebrate(result,source,anchor){
     if(result.ok&&result.delta>0)GainFX.play({delta:result.delta,progress:result.progress,source,anchor});
   }
@@ -146,10 +146,16 @@
   function worldChanges(s){
     world=s;
     const visitDetails=state.neighbors.map(n=>[n.familiarityLabel,n.used,n.referred,n.lastOutcome].join('/')).join('|');
-    const stamp=[s.place,s.phone,s.nearby,visitDetails].join('|');if(stamp===worldStamp)return;worldStamp=stamp;
+    const stamp=[s.place,s.phone,s.nearby,s.lookMode,visitDetails].join('|');if(stamp===worldStamp)return;worldStamp=stamp;
     $('place').textContent=s.place==='home'?'我的出租屋':'梧桐里小区';$('mode').textContent=s.phone?'我正拿着手机':s.place==='home'?'我在出租屋里':'我在梧桐里小区';
     $('phoneToggle').querySelector('span').textContent=s.phone?'放下手机':s.nearby==='phone'?'拿起手机':'回去拿手机';
     $('firstperson').classList.toggle('exploring',!s.phone);
+    const looking=s.lookMode==='locked'||s.lookMode==='hover';
+    $('lookToggle').hidden=s.phone;
+    $('lookToggle').textContent=looking?'退出环顾 · Esc':'鼠标环顾';
+    $('lookToggle').setAttribute('aria-pressed',String(looking));
+    $('firstperson').classList.toggle('mouselook',looking);
+    if(looking)$('mode').textContent=s.lookMode==='hover'?'移动鼠标环顾 · 移出画面可退出':'移动鼠标环顾 · Esc 释放';
     $('handset').inert=!s.phone;
     $('handset').setAttribute('aria-hidden',String(!s.phone));
     const targetNames={phone:'拿起手机',exit:'打开家门',home:'回家',neighbor1:'敲王阿姨家的门',neighbor2:'敲小陈家的门',neighbor3:'敲周叔家的门'};
@@ -187,6 +193,10 @@
   $('destinations').onclick=e=>{const b=e.target.closest('[data-walk]');if(b)World.moveTo(b.dataset.walk);};
   $('phoneToggle').onclick=toggle;
   $('interact').onclick=()=>World.interact();
+  $('lookToggle').onclick=()=>{
+    if(World.getState().lookMode==='off')World.startMouseLook();
+    else World.stopMouseLook();
+  };
   const wide=$('wide');
   wide.onclick=async()=>{
     try{
@@ -200,7 +210,7 @@
   });
   $('close').onclick=()=>$('modal').close();$('modalBody').addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))$('modal').close();});
   $('rest').onclick=()=>{openModal('休息到明天','<p class="modalcopy">进入下一天会补满 3 次免费抽奖，邻居也能再次帮忙。今天约好的曲奇要在休息前送到。钱包、进度和背包都会保留。</p><div class="dialog-actions"><button data-dismiss class="softbtn">再玩一会儿</button><button id="sleep" class="inkbtn">过一天</button></div>');$('sleep').onclick=()=>{const r=Game.nextDay();$('modal').close();toast(r.text);};};
-  $('guide').onclick=()=>openModal('玩法指南','<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到 60%。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动，左右方向键或鼠标拖动转头。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。曲奇附送的伴手礼也可在邻居门口直接送出，对方仍有可能拒绝。</p><p class="modalcopy">进度自动保存在本浏览器。回家拿起手机后，即可领取达标的虚拟红包。</p>');
+  $('guide').onclick=()=>openModal('玩法指南','<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到 60%。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动。点击场景空处即可用鼠标左右环顾、抬头或低头，Esc 释放鼠标。按住 Shift 点击地面可自动走过去，触屏可拖动环顾。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。曲奇附送的伴手礼也可在邻居门口直接送出，对方仍有可能拒绝。</p><p class="modalcopy">进度自动保存在本浏览器。回家拿起手机后，即可领取达标的虚拟红包。</p>');
   $('allLogs').onclick=()=>openModal('行动记录',logHtml(state.log));$('logNav').onclick=$('allLogs').onclick;$('fieldNav').onclick=()=>document.querySelector('main').scrollIntoView({block:'start'});
   function soundState(){const b=$('audioBtn');b.innerHTML=icon(unmuted?'sound':'mute');b.title=b.ariaLabel=unmuted?'关闭音效':'开启音效';b.setAttribute('aria-pressed',String(unmuted));}
   $('audioBtn').onclick=()=>{unmuted=!unmuted;try{localStorage.setItem('last-cut.sound',unmuted?'on':'off');}catch{}soundState();beep();};
