@@ -8,7 +8,7 @@
 
 ### Windows 桌面版（推荐）
 
-到 [Releases](https://github.com/ZZZZZZZ666/last-cut/releases) 下载 `就差一刀-x.y.z.exe`，双击即可运行，不需要安装。
+到 [Releases](https://github.com/ZZZZZZZ666/last-cut/releases) 下载 `就差一刀-1.0.0.exe`，双击即可运行，不需要安装。
 
 - 这是便携版：每次启动会先解压到临时目录，需要几秒钟。
 - exe 没有数字签名，第一次运行时 Windows 可能弹出「Windows 已保护你的电脑」。点 **更多信息 → 仍要运行** 即可。
