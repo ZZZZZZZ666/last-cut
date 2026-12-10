@@ -30,7 +30,39 @@
       (success?[490,735]:[330]).forEach((f,i)=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+.055*i;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.07,t);g.gain.exponentialRampToValueAtTime(.001,t+.13);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.14);});
     }catch{}
   }
-  function toast(t){$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').classList.remove('on'),2600);}
+  // Short-lived notices on the game screen: action results and new log entries, shown once then faded out.
+  const recentNotices=new Map();
+  function notify(text,tag){
+    if(!text)return;const now=Date.now();
+    for(const [k,t] of recentNotices)if(now-t>4000)recentNotices.delete(k);
+    if(recentNotices.has(text))return;recentNotices.set(text,now);
+    const box=$('notices'),n=document.createElement('div');n.className='notice';
+    n.innerHTML=(tag?'<em>'+esc(tag)+'</em>':'')+'<span>'+esc(text)+'</span>';
+    box.prepend(n);while(box.children.length>4)box.lastChild.remove();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>n.classList.add('on')));
+    setTimeout(()=>{n.classList.remove('on');setTimeout(()=>n.remove(),450);},4200);
+  }
+  function toast(t){notify(t);}
+  let seenLog=null;
+  function logNotices(s){
+    const keyOf=e=>e.time+'|'+e.text;
+    if(seenLog===null){seenLog=s.log[0]?keyOf(s.log[0]):'';return;}
+    const fresh=[];for(const e of s.log){if(keyOf(e)===seenLog||fresh.length>=3)break;fresh.push(e);}
+    if(s.log[0])seenLog=keyOf(s.log[0]);
+    fresh.reverse().forEach(e=>notify(e.text,categories[e.type]||'动态'));
+  }
+  // The quest bar on the game screen: main goal plus today's notice-board quests.
+  const QUESTBAR_KEY='last-cut.questbar';
+  function questbar(){
+    const q=state.quests,claimed=q.filter(v=>v.claimed).length;
+    $('questbarCount').textContent=claimed+'/'+q.length;
+    const goal=state.paid?'已到账':state.ready?'可领取':pct(state.progress)+'%';
+    const main='<div class="qmain"><span>主线 · 百元红包</span><b>'+goal+'</b><div class="qbar"><i style="width:'+Math.min(100,state.progress)+'%"></i></div></div>';
+    const rows=q.map(v=>'<div class="qrow'+(v.claimed?' claimed':v.done?' ready':'')+'"><span class="qcheck">'+(v.claimed?'✓':v.done?'!':'')+'</span><span class="qtext">'+esc(v.text)+'</span><small>'+(v.claimed?'已领':v.done?'领 '+esc(v.reward):v.progress+'/'+v.goal)+'</small></div>').join('');
+    const hint=q.some(v=>v.done&&!v.claimed)?'<p class="qhint">去公告栏或手机首页领奖</p>':'';
+    $('questbarBody').innerHTML=main+rows+hint;
+  }
+  function setQuestbarOpen(open){$('questbar').classList.toggle('collapsed',!open);$('questbarToggle').setAttribute('aria-expanded',String(open));try{localStorage.setItem(QUESTBAR_KEY,open?'open':'closed');}catch{}}
   function openModal(title,html){World.stopMouseLook();$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
   function celebrate(result,source,anchor){
     if(result.ok&&result.delta>0)GainFX.play({delta:result.delta,progress:result.progress,source,anchor});
@@ -41,7 +73,7 @@
   }
   function navigate(p){page=p;feedback='';missed=false;lastDraw='';revealed=-1;drawBusy=false;clearTimeout(drawTimeout);refreshPhone();$('view').scrollTop=0;}
   function logHtml(rows){return rows.map(entry=>{const t=new Date(entry.time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});return '<div class="logline"><time>'+t+'</time><em>'+esc(categories[entry.type]||'动态')+'</em><span>'+esc(entry.text)+'</span></div>';}).join('');}
-  function phaseTip(){if(state.paid)return '游戏红包已存入钱包。';if(state.ready)return '进度已满，点击领取红包。';return ['新人福利 · 前三抽可快速推进到 60%','好友接力 · 每次助力的涨幅开始变小','提现冲刺 · 留意小数点后的变化','最后一步 · 剩余 '+pct(100-state.progress)+'%'][state.phase];}
+  function phaseTip(){if(state.paid)return '游戏红包已存入钱包。';if(state.ready)return '进度已满，点击领取红包。';return ['新人福利 · 前三抽可推进到约 36%','好友接力 · 每次助力的涨幅开始变小','提现冲刺 · 留意小数点后的变化','最后一步 · 剩余 '+pct(100-state.progress)+'%'][state.phase];}
   function home(){
     const tile=(p,f,name,sub)=>'<button class="tile" data-open="'+p+'">'+img(f)+'<span><b>'+name+'</b><small>'+sub+'</small></span></button>';
     return '<div class="campaign"><h3>百元现金红包</h3><strong><i>¥</i>100.00</strong><small>活动达标即可领取</small>'+img('campaign')+'</div><div class="progresscard"><div class="progressline"><span>提现进度</span><b>'+pct(state.progress)+'%</b></div><div class="track" role="progressbar" aria-label="提现进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+state.progress+'"><i style="width:'+state.progress+'%"></i></div><small>'+phaseTip()+'</small></div>'+
@@ -117,8 +149,12 @@
   }
   function order(id){
     const p=state.products.find(v=>v.id===id);if(!p)return;
-    openModal('确认游戏订单','<div class="speech">'+img(p.id)+'<p><b>'+esc(p.name)+' ×1</b><br>商品金额 '+money(p.price)+'</p></div><p class="modalcopy">支付后赠送'+items[p.item][0]+'，随机返现 '+money(state.cashbackRange[0])+'–'+money(state.cashbackRange[1])+' 到游戏钱包。</p><p class="modalcopy">当前钱包 <strong>'+money(state.wallet)+'</strong></p><div class="dialog-actions"><button class="softbtn" data-dismiss>取消</button><button class="redbtn" id="pay" '+(state.wallet<p.price?'disabled':'')+'>'+(state.wallet<p.price?'余额不足':'支付 '+money(p.price))+'</button></div>');
-    $('pay').onclick=()=>{const r=Game.buy(id);$('modal').close();doAct(r);};
+    const intro='<p class="modalcopy">每件赠送'+items[p.item][0]+'，每件随机返现 '+money(state.cashbackRange[0])+'–'+money(state.cashbackRange[1])+' 到游戏钱包。</p>';
+    if(state.wallet<p.price){openModal('确认游戏订单',intro+'<p class="modalcopy">当前钱包 <strong>'+money(state.wallet)+'</strong>，不够买 1 件'+esc(p.name)+'。</p><div class="dialog-actions"><button class="softbtn" data-dismiss>知道了</button></div>');return;}
+    shopQty=1;
+    openModal('确认游戏订单',intro+buyPanel(p));
+    bindBuyPanel(p,{onCancel:()=>$('modal').close(),onBought:r=>{$('modal').close();doAct(r);}});
+    $('qtyInput').focus();$('qtyInput').select();
   }
   function neighbor(door,latestReply){
     const id=neighbors[door],n=state.neighbors.find(v=>v.id===id);
@@ -169,16 +205,54 @@
     openModal('休息到明天','<p class="modalcopy">进入下一天会补满 '+state.spinCap+' 次免费抽奖，邻居也能再次帮忙，跑腿次数和公告栏任务都会刷新。'+dividend+'今天约好的曲奇要在休息前送到。钱包、进度和背包都会保留。</p><div class="dialog-actions"><button data-dismiss class="softbtn">再玩一会儿</button><button id="sleep" class="inkbtn" '+(state.canNextDay?'':'disabled')+'>'+(state.canNextDay?'过一天':'今天还没开始活动')+'</button></div>');
     $('sleep').onclick=()=>{const r=Game.nextDay();$('modal').close();toast(r.text);beep(r.ok);};
   }
+  // Convenience store: pick a product, choose how many (type it or use − / +), then confirm the order.
+  const MAX_ORDER=99;let shopPick=null,shopQty=1;
+  function shopMax(p){return Math.max(0,Math.min(MAX_ORDER,Math.floor(state.wallet/p.price)));}
+  function buyPanel(p){
+    const max=shopMax(p);shopQty=Math.max(1,Math.min(shopQty,max||1));
+    return '<div class="buypanel">'+img(p.id)+'<div class="buyinfo"><b>'+esc(p.name)+'</b><small>单价 '+money(p.price)+' · 每件送 '+items[p.item][0]+' ×1</small></div>'+
+      '<div class="qtyrow"><div class="qty"><button type="button" data-qty="-1" aria-label="减少一件">−</button><input id="qtyInput" type="number" min="1" max="'+max+'" step="1" value="'+shopQty+'" inputmode="numeric" aria-label="购买数量"><button type="button" data-qty="1" aria-label="增加一件">+</button></div><small id="qtyMax">最多 '+max+' 件</small></div>'+
+      '<div class="buysum" id="buySum"></div>'+
+      '<div class="buyactions"><button class="softbtn" id="cancelPick">取消</button><button class="redbtn" id="confirmBuy">确认购买</button></div></div>';
+  }
   function shopModal(latest){
+    const ended=state.ready||state.paid;
     const card='<div class="neighborcard"><div class="portrait">'+img('boss')+'</div><div><small>邻里便利店 · 李老板</small><p>'+esc(latest||(state.errandsLeft?'来得正好！手上有几趟活儿，帮我跑一趟？现结。':'今天的活儿都派完啦，明天早点来。'))+'</p></div></div>';
     const errand='<div class="gift-offer">'+img('bag-icon')+'<div><h3>跑腿打工</h3><p>报酬 '+money(state.errandPay[0])+'–'+money(state.errandPay[1])+'，偶尔还送曲奇。</p><b>今日剩余 '+state.errandsLeft+' / '+state.errandCap+' 趟</b></div></div>';
-    const goods='<div class="shopgoods">'+state.products.map(p=>'<button data-buy="'+p.id+'" '+(state.wallet<p.price||state.ready||state.paid?'disabled':'')+'>'+img(p.id)+'<span>'+esc(p.name)+'</span><b>'+money(p.price)+'</b></button>').join('')+'</div>';
-    openModal('邻里便利店',card+errand+'<h3 class="choiceheading">顺手买点东西（同样返现、送道具）</h3>'+goods+'<div class="dialog-actions"><button class="softbtn" data-dismiss>回头见</button><button class="inkbtn" id="doErrand" '+(state.errandsLeft?'':'disabled')+'>跑一趟</button></div>');
+    const pick=state.products.find(p=>p.id===shopPick&&state.wallet>=p.price&&!ended);if(!pick)shopPick=null;
+    const goods='<div class="shopgoods">'+state.products.map(p=>'<button data-pick="'+p.id+'" class="'+(p.id===shopPick?'selected':'')+'" aria-pressed="'+(p.id===shopPick)+'" '+(state.wallet<p.price||ended?'disabled':'')+'>'+img(p.id)+'<span>'+esc(p.name)+'</span><b>'+money(p.price)+'</b></button>').join('')+'</div>';
+    const panel=pick?buyPanel(pick):'<p class="visitnote">点选一件商品，选好数量后确认购买。</p>';
+    openModal('邻里便利店',card+errand+'<h3 class="choiceheading">顺手买点东西（同样返现、送道具）</h3>'+goods+panel+'<div class="dialog-actions"><button class="softbtn" data-dismiss>回头见</button><button class="inkbtn" id="doErrand" '+(state.errandsLeft?'':'disabled')+'>跑一趟</button></div>');
     $('doErrand').onclick=()=>{
       const b=$('doErrand');b.disabled=true;b.textContent='跑腿中…';
       setTimeout(()=>{const r=Game.errand();beep(r.ok);toast(r.text);shopModal(r.ok?r.text:undefined);},window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:650);
     };
-    for(const b of $('modalBody').querySelectorAll('[data-buy]'))b.onclick=()=>{const r=Game.buy(b.dataset.buy);beep(r.ok);toast(r.text);shopModal(r.ok?'谢谢惠顾！返现到账了吧？':r.text);};
+    for(const b of $('modalBody').querySelectorAll('[data-pick]'))b.onclick=()=>{if(shopPick!==b.dataset.pick){shopPick=b.dataset.pick;shopQty=1;}shopModal(latest);$('qtyInput')?.focus();$('qtyInput')?.select();};
+    if(!pick)return;
+    bindBuyPanel(pick,{
+      onCancel:()=>{shopPick=null;shopQty=1;shopModal(latest);},
+      onBought:(r,n)=>{beep(r.ok);toast(r.text);if(r.ok){shopPick=null;shopQty=1;}shopModal(r.ok?'谢谢惠顾！'+pick.name+' ×'+n+'，返现已经到账了。':r.text);}
+    });
+  }
+  // Wires the quantity box, − / + buttons, live total and confirm button rendered by buyPanel().
+  function bindBuyPanel(pick,{onCancel,onBought}){
+    const input=$('qtyInput'),max=shopMax(pick);
+    const read=()=>{const n=parseInt(input.value,10);return Number.isFinite(n)?Math.max(1,Math.min(max,n)):null;};
+    const show=()=>{
+      const n=read(),ok=n!==null&&String(n)===input.value.trim();
+      const lo=state.cashbackRange[0]*(n||0),hi=state.cashbackRange[1]*(n||0);
+      $('buySum').innerHTML=n===null?'<span class="buywarn">请输入 1 到 '+max+' 之间的数量</span>':'<span>合计 <b>'+money(pick.price*n)+'</b></span><small>返现 '+money(lo)+'–'+money(hi)+' · 钱包 '+money(state.wallet)+'</small>'+(ok?'':'<small class="buywarn">将按 '+n+' 件购买</small>');
+      $('confirmBuy').disabled=n===null;$('confirmBuy').textContent=n===null?'确认购买':'确认购买 '+n+' 件';
+      for(const s of $('modalBody').querySelectorAll('[data-qty]'))s.disabled=n!==null&&((s.dataset.qty<0&&n<=1)||(s.dataset.qty>0&&n>=max));
+    };
+    const set=n=>{shopQty=Math.max(1,Math.min(max,n));input.value=shopQty;show();};
+    input.oninput=()=>{const n=read();if(n!==null)shopQty=n;show();};
+    input.onblur=()=>{const n=read();set(n===null?shopQty:n);};
+    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('confirmBuy').click();}};
+    for(const s of $('modalBody').querySelectorAll('[data-qty]'))s.onclick=()=>set((read()??shopQty)+Number(s.dataset.qty));
+    $('cancelPick').onclick=onCancel;
+    $('confirmBuy').onclick=()=>{const n=read();if(n===null)return;onBought(Game.buy(pick.id,n),n);};
+    show();
   }
   function boardModal(){
     openModal('梧桐里社区公告栏','<p class="modalcopy">公告栏每天早上贴出 3 项新任务，完成后在这里或手机首页领取奖励。</p>'+questRows()+'<p class="visitnote">失物招领：橘猫「年糕」常在长椅上晒太阳，请勿惊扰。</p><div class="dialog-actions"><button class="inkbtn" data-dismiss>看完了</button></div>');
@@ -197,7 +271,7 @@
   function worldChanges(s){
     world=s;
     const visitDetails=state.neighbors.map(n=>[n.familiarityLabel,n.used,n.referred,n.lastOutcome,n.giftReturnUsed].join('/')).join('|');
-    const stamp=[s.place,s.phone,s.nearby,s.lookMode,visitDetails].join('|');if(stamp===worldStamp)return;worldStamp=stamp;
+    const stamp=[s.place,s.phone,s.nearby,s.lookMode,s.running,visitDetails].join('|');if(stamp===worldStamp)return;worldStamp=stamp;
     $('place').textContent=s.place==='home'?'我的出租屋':'梧桐里小区';$('mode').textContent=s.phone?'我正拿着手机':s.place==='home'?'我在出租屋里':'我在梧桐里小区';
     $('phoneToggle').querySelector('span').textContent=s.phone?'放下手机':s.nearby==='phone'?'拿起手机':'回去拿手机';
     $('firstperson').classList.toggle('exploring',!s.phone);
@@ -207,6 +281,7 @@
     $('lookToggle').setAttribute('aria-pressed',String(looking));
     $('firstperson').classList.toggle('mouselook',looking);
     if(looking)$('mode').textContent=s.lookMode==='hover'?'边缘持续转动 · Esc 释放':'移动鼠标环顾 · Esc 释放';
+    if(s.running)$('mode').textContent='奔跑中 · 松开 Shift 慢走';
     $('handset').inert=!s.phone;
     $('handset').setAttribute('aria-hidden',String(!s.phone));
     const targetNames={phone:'拿起手机',exit:'打开家门',home:'回家',bed:'躺下休息',shop:'找李老板',board:'看公告栏',neighbor1:'敲王阿姨家的门',neighbor2:'敲小陈家的门',neighbor3:'敲周叔家的门'};
@@ -232,10 +307,10 @@
   function refresh(s){
     state=s;markers();$('wallet').textContent=money(s.wallet);$('cashback').textContent=money(s.cashbackTotal);$('day').textContent='DAY '+String(s.day).padStart(2,'0');
     $('time').textContent=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
-    $('rest').disabled=!s.canNextDay;$('saved').textContent=s.storageOK?'本地自动存档':'存档不可用 · 本次可继续';
+    $('rest').disabled=$('hudRest').disabled=!s.canNextDay;$('hudWallet').textContent=money(s.wallet);$('hudDay').textContent='DAY '+String(s.day).padStart(2,'0');questbar();logNotices(s);$('saved').textContent=s.storageOK?'本地自动存档':'存档不可用 · 本次可继续';
     const key=s.round+'|'+s.log[0]?.time+'|'+s.log[0]?.text+'|'+s.spins;
     if(key!==viewStamp){viewStamp=key;if(!drawBusy)refreshPhone();if(worldStamp){worldStamp='';worldChanges(world);}}
-    if(lastLog!==key){lastLog=key;$('feed').innerHTML=logHtml(s.log.slice(0,3));}countdown();
+    countdown();
   }
   $('view').addEventListener('click',e=>{
     if(!world.phone)return;const b=e.target.closest('button');if(!b||b.disabled)return;
@@ -272,10 +347,107 @@
   });
   $('close').onclick=()=>$('modal').close();$('modalBody').addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))$('modal').close();});
   $('rest').onclick=restModal;
-  $('guide').onclick=()=>openModal('玩法指南','<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到 60%。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动。放下手机即可用鼠标连续转身、抬头或低头。若预览窗口无法锁住鼠标，把光标停在场景边缘会持续转动，移回中间停止。Esc 释放鼠标。按住 Shift 点击地面可自动走过去，触屏可拖动环顾。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。每天首访后，即使对方已帮忙或拒绝，仍可带一份曲奇回访一次。送出前会显示成功率，约好用曲奇换助力的邻居一定会兑现。</p><p class="modalcopy"><strong>增量成长</strong>，手机里的「成长」页可以用钱包购买永久升级：更多抽奖次数、更快恢复、更高回应率与返现、便利店入股分红等，开新一轮也会保留。出门右手边的邻里便利店可以跑腿赚钱，路边公告栏每天贴出 3 项任务。人物头顶的金色标记表示可以去找对方，红色表示有约定或奖励待领。时间会随你的行动从早晨走向傍晚，回家上床即可休息到第二天。</p><p class="modalcopy">进度自动保存在本浏览器。回家拿起手机后，即可领取达标的虚拟红包。</p>');
+  function guideModal(){openModal('玩法指南','<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到约 36%，之后单抽大约推进 5% 到 10%，越接近 100% 越慢。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动。放下手机即可用鼠标连续转身、抬头或低头。若预览窗口无法锁住鼠标，把光标停在场景边缘内侧会缓慢转动，移回中间或移出画面即停止。Esc 释放鼠标。右上角齿轮可以调整鼠标灵敏度。按住 Shift 奔跑，锁定鼠标时按住 Shift 点击地面可自动跑过去，触屏可拖动环顾。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。每天首访后，即使对方已帮忙或拒绝，仍可带一份曲奇回访一次。送出前会显示成功率，约好用曲奇换助力的邻居一定会兑现。</p><p class="modalcopy"><strong>增量成长</strong>，手机里的「成长」页可以用钱包购买永久升级：更多抽奖次数、更快恢复、更高回应率与返现、便利店入股分红等，开新一轮也会保留。出门右手边的邻里便利店可以跑腿赚钱，路边公告栏每天贴出 3 项任务。人物头顶的金色标记表示可以去找对方，红色表示有约定或奖励待领。时间会随你的行动从早晨走向傍晚，回家上床即可休息到第二天。</p><p class="modalcopy">画面左上角的任务栏会实时显示红包进度和今日任务。进度自动保存。回家拿起手机后，即可领取达标的虚拟红包。</p><div class="dialog-actions"><button class="softbtn" id="guideTutorial">重新观看新手教程</button><button class="inkbtn" data-dismiss>知道了</button></div>');$('guideTutorial').onclick=()=>{$('modal').close();startTutorial();};}
+  $('guide').onclick=guideModal;
   $('allLogs').onclick=()=>openModal('行动记录',logHtml(state.log));$('logNav').onclick=$('allLogs').onclick;$('fieldNav').onclick=()=>document.querySelector('main').scrollIntoView({block:'start'});
-  function soundState(){const b=$('audioBtn');b.innerHTML=icon(unmuted?'sound':'mute');b.title=b.ariaLabel=unmuted?'关闭音效':'开启音效';b.setAttribute('aria-pressed',String(unmuted));}
-  $('audioBtn').onclick=()=>{unmuted=!unmuted;try{localStorage.setItem('last-cut.sound',unmuted?'on':'off');}catch{}soundState();beep();};
-  document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='q'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!$('modal').open&&!e.target.closest('input,textarea,[contenteditable=true]')){e.preventDefault();toggle();}});
-  World.init({onDoor:neighbor,onSpot:spot,onPhone:()=>World.setPhone(true),onChange:worldChanges});Game.subscribe(refresh);World.setTime(Math.min(1,state.dayActions/14),true);soundState();
+  const SENS_KEY='last-cut.sensitivity';
+  function loadSensitivity(){let k=1;try{const v=parseFloat(localStorage.getItem(SENS_KEY));if(Number.isFinite(v))k=v;}catch{}return World.setSensitivity(k);}
+  function saveSensitivity(k){const v=World.setSensitivity(k);try{localStorage.setItem(SENS_KEY,String(v));}catch{}return v;}
+  function settingsModal(){
+    const k=World.getSensitivity();
+    const quit=window.desktop?'<button class="softbtn quitbtn" id="quitGame"><svg><use href="#power"/></svg>退出游戏</button>':'';
+    openModal('游戏设置','<div class="setting"><span class="settinghead"><b>游戏画面</b></span><div class="segmented" role="group" aria-label="游戏画面"><button data-display="window">窗口化</button><button data-display="full">全屏</button></div><small class="settingnote">也可以按 F11 切换。'+(window.desktop?'选择会在下次启动时保留。':'')+'</small></div><label class="setting" for="sens"><span class="settinghead"><b>鼠标灵敏度</b><output id="sensValue">'+k.toFixed(1)+'×</output></span><input id="sens" type="range" min="0.2" max="3" step="0.1" value="'+k+'"><span class="settingscale"><small>0.2× 慢</small><small>快 3.0×</small></span></label><p class="visitnote">默认 1.0×。影响鼠标环顾、边缘转动和触屏拖动视角的速度，自动保存。</p><div class="setting settingrow"><b>新手教程</b><button class="softbtn" id="replayTutorial">重新观看</button></div><div class="dialog-actions">'+quit+'<button class="softbtn" id="sensReset">恢复默认</button><button class="inkbtn" data-dismiss>完成</button></div>');
+    markDisplay();
+    for(const b of $('modalBody').querySelectorAll('[data-display]'))b.onclick=()=>setDisplay(b.dataset.display==='full');
+    $('replayTutorial').onclick=()=>{$('modal').close();startTutorial();};
+    if($('quitGame'))$('quitGame').onclick=()=>window.desktop.quit();
+    const input=$('sens'),out=$('sensValue');
+    input.oninput=()=>{out.textContent=saveSensitivity(input.value).toFixed(1)+'×';};
+    $('sensReset').onclick=()=>{input.value='1';input.oninput();};
+  }
+  $('settings').onclick=$('hudSettings').onclick=settingsModal;
+  function isFull(){return window.desktop?window.desktop.isFullScreen():!!document.fullscreenElement;}
+  function markDisplay(full=isFull()){for(const b of document.querySelectorAll('[data-display]')){const on=(b.dataset.display==='full')===full;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));}}
+  async function setDisplay(full){
+    if(window.desktop){window.desktop.setFullScreen(full);return;}
+    try{if(full&&!document.fullscreenElement)await document.documentElement.requestFullscreen();else if(!full&&document.fullscreenElement)await document.exitFullscreen();}
+    catch{toast('浏览器没有允许全屏，可以按 F11。');}
+    markDisplay();
+  }
+  if(window.desktop)window.desktop.onFullScreen(full=>markDisplay(full));
+  document.addEventListener('fullscreenchange',()=>markDisplay());
+  $('hudRest').onclick=restModal;$('hudLog').onclick=()=>$('logNav').onclick();$('hudGuide').onclick=guideModal;
+  $('questbarToggle').onclick=()=>setQuestbarOpen($('questbar').classList.contains('collapsed'));
+  try{if(localStorage.getItem(QUESTBAR_KEY)==='closed'||(localStorage.getItem(QUESTBAR_KEY)===null&&innerWidth<640))setQuestbarOpen(false);}catch{}
+  // First-run tutorial: a spotlight walks through the goal, the phone, moving around and the HUD.
+  const TUTORIAL_KEY='last-cut.tutorial';
+  const app=document.documentElement.classList.contains('app');
+  const tutorialSteps=[
+    {title:'欢迎来到梧桐里',text:'这是一款砍价生活模拟游戏。你的目标：把手机里「百元现金红包」的提现进度推到 100%，然后领取虚拟红包。接下来用一分钟认识一下怎么玩。'},
+    {title:'主线：提现进度',target:'.progresscard',text:'进度从这里看。越接近 100% 涨得越慢，最后几步常常停在小数点后。达标后回到手机点「领取」。'},
+    {title:'助力任务',target:'.tiles',text:'幸运抽奖有免费次数，会随时间恢复；转发和邀新可能落空，隔天再试；购物返现能拿到道具。'},
+    {title:'手机底栏',target:'.dock',text:'「商城」买东西返现，「背包」使用道具，「成长」用钱包买永久升级，开新一轮也会保留。'},
+    {title:'放下手机，走出家门',target:'#phoneToggle',text:'按 <kbd>Q</kbd> 放下手机进入现实世界，再按一次（或走回茶几）拿起手机。街坊邻居的助力往往比手机更管用。'},
+    {title:'走动与奔跑',text:'<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走动，按住 <kbd>Shift</kbd> 奔跑，移动鼠标环顾四周（<kbd>Esc</kbd> 释放鼠标），面对门或人按 <kbd>E</kbd> 互动。也可以点画面下方「前往」里的地点，自动走过去。'},
+    {title:'任务栏',target:'#questbar',text:'这里实时显示主线进度和公告栏的今日任务。完成后去街边公告栏或手机首页领奖。点标题可以收起。'},
+    {title:'邻居与小店',text:'人物头顶的金色标记表示可以去拜访，红色表示有约定或奖励待领。出门右手边是邻里便利店，可以跑腿赚钱、顺手买东西。'},
+    {title:'过一天',target:app?'#hudRest':'#rest',text:'次数用完了就回家上床休息。新的一天会补满抽奖次数，邻居、跑腿和任务都会刷新。'},
+    {title:'设置',target:app?'#hudSettings':'#settings',text:'在这里调整鼠标灵敏度，切换全屏或窗口化，也可以随时重新观看本教程。'},
+    {title:'开始吧！',text:'行动记录会在画面上方出现一下再自动消失。祝你早日砍到最后一刀！'}
+  ];
+  let tutorialIndex=0;
+  function visibleTarget(sel){
+    const el=sel&&document.querySelector(sel);if(!el||!el.getClientRects().length)return null;
+    if(!app)el.scrollIntoView({block:'nearest'});
+    const r=el.getBoundingClientRect();
+    return r.width&&r.height&&r.bottom>0&&r.top<innerHeight?r:null;
+  }
+  function placeTutorial(){
+    if(!$('tutorial').open)return;
+    const step=tutorialSteps[tutorialIndex],shade=$('tutorialShade'),card=$('tutorialCard');
+    const r=visibleTarget(step.target),pad=8;
+    shade.classList.toggle('full',!r);
+    if(r)Object.assign(shade.style,{left:r.left-pad+'px',top:r.top-pad+'px',width:r.width+pad*2+'px',height:r.height+pad*2+'px'});
+    const cw=card.offsetWidth,ch=card.offsetHeight,gap=18,W=innerWidth,H=innerHeight;let x,y;
+    if(!r){x=(W-cw)/2;y=(H-ch)/2;}
+    else if(r.right+gap+cw<=W-12){x=r.right+gap;y=r.top+r.height/2-ch/2;}
+    else if(r.left-gap-cw>=12){x=r.left-gap-cw;y=r.top+r.height/2-ch/2;}
+    else if(r.bottom+gap+ch<=H-12){x=r.left+r.width/2-cw/2;y=r.bottom+gap;}
+    else{x=r.left+r.width/2-cw/2;y=r.top-gap-ch;}
+    card.style.left=Math.max(12,Math.min(W-cw-12,x))+'px';card.style.top=Math.max(12,Math.min(H-ch-12,y))+'px';
+  }
+  function showTutorialStep(i){
+    tutorialIndex=Math.max(0,Math.min(tutorialSteps.length-1,i));
+    const step=tutorialSteps[tutorialIndex],last=tutorialIndex===tutorialSteps.length-1;
+    $('tutorialStep').textContent=(tutorialIndex+1)+' / '+tutorialSteps.length;
+    $('tutorialTitle').textContent=step.title;$('tutorialText').innerHTML=step.text;
+    $('tutorialDots').innerHTML=tutorialSteps.map((_,k)=>'<i class="'+(k===tutorialIndex?'on':'')+'"></i>').join('');
+    $('tutorialPrev').hidden=tutorialIndex===0;$('tutorialSkip').hidden=last;
+    $('tutorialNext').textContent=last?'开始游戏':'下一步';
+    placeTutorial();$('tutorialNext').focus({preventScroll:true});
+  }
+  function startTutorial(){
+    if($('modal').open)$('modal').close();
+    World.stopMouseLook();
+    if(!world.phone)World.setPhone(true);
+    navigate('home');
+    $('tutorial').show();
+    requestAnimationFrame(()=>showTutorialStep(0));
+  }
+  function endTutorial(){$('tutorial').close();try{localStorage.setItem(TUTORIAL_KEY,'done');}catch{}$('world').focus({preventScroll:true});}
+  $('tutorialNext').onclick=()=>{if(tutorialIndex===tutorialSteps.length-1)endTutorial();else showTutorialStep(tutorialIndex+1);};
+  $('tutorialPrev').onclick=()=>showTutorialStep(tutorialIndex-1);
+  $('tutorialSkip').onclick=endTutorial;
+  addEventListener('resize',placeTutorial);
+  document.addEventListener('keydown',e=>{
+    if(!$('tutorial').open)return;
+    if(e.key==='Escape'){e.preventDefault();endTutorial();}
+    else if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();$('tutorialNext').click();}
+    else if(e.key==='ArrowLeft'&&tutorialIndex>0){e.preventDefault();showTutorialStep(tutorialIndex-1);}
+  },true);
+  function soundState(){for(const b of [$('audioBtn'),$('hudAudio')]){b.innerHTML=icon(unmuted?'sound':'mute');b.title=b.ariaLabel=unmuted?'关闭音效':'开启音效';b.setAttribute('aria-pressed',String(unmuted));}}
+  $('audioBtn').onclick=$('hudAudio').onclick=()=>{unmuted=!unmuted;try{localStorage.setItem('last-cut.sound',unmuted?'on':'off');}catch{}soundState();beep();};
+  document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='q'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!$('modal').open&&!$('tutorial').open&&!e.target.closest('input,textarea,[contenteditable=true]')){e.preventDefault();toggle();}});
+  World.init({onDoor:neighbor,onSpot:spot,onPhone:()=>World.setPhone(true),onChange:worldChanges});loadSensitivity();Game.subscribe(refresh);World.setTime(Math.min(1,state.dayActions/14),true);soundState();
+  try{if(localStorage.getItem(TUTORIAL_KEY)!=='done')setTimeout(startTutorial,700);}catch{}
 })();

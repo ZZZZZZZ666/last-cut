@@ -10,9 +10,10 @@
   const GOAL = 220 * SCALE;
   const FINAL_GATE = 210 * SCALE;
   const PHASES = ['新人福利', '好友助力', '冲刺提现', '最后一步'];
-  // Integer effort maps to millionths of a percentage point. A fresh draw gives 24, 20, then 16 points.
-  const CURVE = [[0,0], [10,24000000], [20,44000000], [30,60000000],
-    [50,76000000], [80,92000000], [105,98000000], [120,99000000],
+  // Integer effort maps to millionths of a percentage point. A fresh draw gives 14, 12, then 10 points;
+  // the gain per effort keeps shrinking so every later step is a little slower than the one before.
+  const CURVE = [[0,0], [10,14000000], [20,26000000], [30,36000000],
+    [50,51000000], [80,72500000], [105,89500000], [120,99000000],
     [145,99900000], [175,99990000], [210,99999000], [220,100000000]].map(([effort, pct]) => [effort * SCALE, pct]);
   const GROUPS = [
     {id:'family', name:'相亲相爱一家人', power:6, chance:92},
@@ -34,6 +35,7 @@
     {id:'cookies', name:'曲奇饼', price:1290, item:'gift'}
   ];
   const ITEMS = {ticket:'加抽券', boost:'翻倍卡', gift:'拜访伴手礼'};
+  const MAX_ORDER = 99;
   // Permanent upgrades survive every new round: the incremental loop of the game.
   const UPGRADES = [
     {id:'spin', name:'大号福袋', desc:'抽奖次数上限 +1', max:3, costs:[3000,6000,12000]},
@@ -393,20 +395,25 @@
     });
   }
 
-  function buy(id) {
+  // Buys qty units in one order (1–99). Each unit earns its own random cashback and gift item.
+  function buy(id, qty = 1) {
     return act(now => {
       const p = PRODUCTS.find(item => item.id === id);
       if (!p) return fail('商店里没有这件商品。');
-      if (state.wallet < p.price) return fail('银行卡余额不足。');
-      const cashback = 200 + 100 * lvl('cashback') + Math.floor(Math.random()*101);
-      state.stats.buy++;
-      state.wallet += cashback - p.price;
+      if (!Number.isInteger(qty) || qty < 1 || qty > MAX_ORDER) return fail('购买数量要在 1 到 ' + MAX_ORDER + ' 件之间。');
+      const amount = p.price * qty;
+      if (state.wallet < amount) return fail('银行卡余额不足。');
+      let cashback = 0;
+      for (let i = 0; i < qty; i++) cashback += 200 + 100 * lvl('cashback') + Math.floor(Math.random()*101);
+      state.stats.buy += qty;
+      state.wallet += cashback - amount;
       state.cashbackTotal += cashback;
-      state.inventory[p.item]++;
-      state.orders++;
+      state.inventory[p.item] += qty;
+      state.orders += qty;
       state.dayActions++;
-      const text = '购买' + p.name + ' ¥' + (p.price/100).toFixed(2) + '，返现 ¥' + (cashback/100).toFixed(2) + '，得到' + ITEMS[p.item] + '。';
-      return success('buy', text, now, {amount:p.price, cashback, item:p.item});
+      const count = qty > 1 ? ' ×' + qty : '';
+      const text = '购买' + p.name + count + ' ¥' + (amount/100).toFixed(2) + '，返现 ¥' + (cashback/100).toFixed(2) + '，得到' + ITEMS[p.item] + count + '。';
+      return success('buy', text, now, {amount, cashback, item:p.item, qty});
     });
   }
 

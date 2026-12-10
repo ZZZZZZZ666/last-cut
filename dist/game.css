@@ -24,7 +24,7 @@ dialog{width:min(430px,calc(100% - 28px));max-height:85dvh;overflow:auto;border:
 .outcome.unanswered{border-color:#b08c67;background:#f4ebdd;color:#725841}
 .firstperson.exploring .phonewrap{transition:transform .24s ease-in,opacity .22s,visibility 0s .24s}
 @media(prefers-reduced-motion:reduce){.firstperson.exploring .phonewrap{transition:none}}
-.mouselook .worldframe canvas{cursor:crosshair}.fp-buttons{flex-wrap:wrap}#lookToggle[aria-pressed=true]{background:#e2eddb}@media(max-width:440px){.fp-buttons .inkbtn{padding:6px 7px;font-size:12px;gap:4px}.fp-buttons .inkbtn kbd{display:none}}
+.mouselook .worldframe canvas,.mouselook .worldframe canvas:active{cursor:none}.fp-buttons{flex-wrap:wrap}#lookToggle[aria-pressed=true]{background:#e2eddb}@media(max-width:440px){.fp-buttons .inkbtn{padding:6px 7px;font-size:12px;gap:4px}.fp-buttons .inkbtn kbd{display:none}}
 
 /* Daylight finishes shared by the room controls and the simulated handset. */
 :root {
@@ -137,3 +137,99 @@ dialog .questlist{margin:12px 0 4px}
 .shopgoods{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .shopgoods button{display:grid;justify-items:center;gap:2px;border:1px solid #e2d6c1;border-radius:11px;background:#fffaf0;padding:9px 4px;font-size:13px}
 .shopgoods button:hover:enabled{background:#fff1da}.shopgoods img{width:34px;height:34px}.shopgoods b{font:700 13px Consolas,monospace;color:#b2412f}
+/* Settings dialog. */
+.setting{display:grid;gap:6px;padding:12px;border:1px solid #e2dccd;border-radius:12px;background:#fffdf7}
+.settinghead{display:flex;justify-content:space-between;align-items:baseline}.settinghead b{font-size:15px}
+.settinghead output{font:700 15px Consolas,monospace;color:#b2412f}
+.setting input[type=range]{width:100%;accent-color:#d9553f}
+.settingscale{display:flex;justify-content:space-between;font-size:12px;color:#7a7465}
+.utilities #settings{width:36px;padding:0}
+@media(max-width:640px){.utilities #guide{font-size:0;width:36px;padding:0;gap:0}}
+/* ===== v6: in-game HUD, quest bar, pop-up notices, tutorial, game-only desktop layout ===== */
+.journal{display:none!important}
+.hudbar{display:none}
+.app .hudbar{position:absolute;top:12px;right:14px;z-index:4;display:flex;align-items:center;gap:6px}
+.hudchip{display:flex;align-items:center;gap:6px;height:36px;padding:0 13px;border-radius:18px;background:#24332bd6;color:#fffaf0;border:1px solid #ffffff36;backdrop-filter:blur(8px);font:700 14px/1 Consolas,"Microsoft YaHei",monospace;box-shadow:0 2px 8px #172a1c21}
+.hudchip svg{width:16px;height:16px;color:#ffd77a}
+.daychip{letter-spacing:.08em;font-size:13px}
+.hudbar button{width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:12px;border:1px solid #ffffffa1;background:#fffdf0f0;color:#343a2b;box-shadow:0 3px 12px #282e262a;cursor:pointer}
+.hudbar button:hover{background:#fff}
+.hudbar button:disabled{opacity:.5;cursor:default}
+.hudbar button svg{width:18px;height:18px}
+.questbar{position:absolute;left:14px;top:56px;z-index:3;width:min(272px,36%);border-radius:14px;background:#1f2a24cc;color:#fdf8ea;border:1px solid #ffffff2e;backdrop-filter:blur(8px);box-shadow:0 6px 18px #10181430;overflow:hidden;line-height:1.35}
+.questbarhead{display:flex;align-items:center;gap:7px;width:100%;padding:8px 12px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.questbarhead svg{width:15px;height:15px;color:#f2c14e}
+.questbarhead b{font-size:14px}
+.questbarhead small{margin-left:auto;color:#cfd8c9;font-size:12px}
+.questbarhead i{width:7px;height:7px;border-right:2px solid #cfd8c9;border-bottom:2px solid #cfd8c9;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.questbar.collapsed .questbarhead i{transform:rotate(-135deg)}
+.questbar.collapsed{width:auto}
+.questbar.collapsed .questbarbody{display:none}
+.questbarbody{padding:0 12px 11px;display:grid;gap:7px}
+.qmain{display:grid;grid-template-columns:1fr auto;gap:5px 8px;padding:8px 10px;border-radius:10px;background:#ffffff14}
+.qmain span{font-size:12px;color:#d9e2d2}
+.qmain b{font:700 14px Consolas,monospace;color:#ffd77a}
+.qmain .qbar{grid-column:1/-1;margin:0;height:5px;background:#ffffff26}
+.qrow{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:7px;font-size:12.5px}
+.qrow .qcheck{width:16px;height:16px;border-color:#ffffff70;font-size:10px;color:#2a2416}
+.qrow.ready .qcheck{background:#f2c14e;border-color:#f2c14e}
+.qrow.claimed .qcheck{background:#7fb38f;border-color:#7fb38f;color:#fff}
+.qrow small{color:#cfd8c9;font-size:12px;white-space:nowrap}
+.qrow.ready small{color:#ffd77a;font-weight:700}
+.qrow.claimed{opacity:.55}
+.qrow.claimed .qtext{text-decoration:line-through}
+.qhint{margin:0;font-size:11.5px;color:#ffd77a}
+.notices{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:5;display:grid;justify-items:center;gap:6px;pointer-events:none;width:min(420px,36%)}
+.app .notices{top:60px}
+.notice{display:flex;align-items:center;gap:8px;max-width:100%;padding:7px 14px;border-radius:18px;background:#1f2a24e6;color:#fffaf0;font-size:13.5px;line-height:1.4;box-shadow:0 6px 16px #10181435;backdrop-filter:blur(8px);opacity:0;transform:translateY(-8px);transition:opacity .35s,transform .35s}
+.notice.on{opacity:1;transform:none}
+.notice em{flex-shrink:0;font-style:normal;font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:#f2c14e;color:#2a2416}
+.toast{display:none}
+/* Settings dialog additions. */
+#modalBody .setting{margin-bottom:10px}
+.segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:10px;background:#efeadc}
+.segmented button{border:0;border-radius:8px;padding:8px;background:transparent;font:inherit;font-weight:700;color:#5b5a4f;cursor:pointer}
+.segmented button.selected{background:#fff;color:#b2412f;box-shadow:0 1px 4px #4a3f2a26}
+.settingnote{font-size:12px;color:#7a7465}
+.settingrow{display:flex!important;align-items:center;justify-content:space-between}
+.quitbtn{margin-right:auto;color:#b2412f!important}
+.quitbtn svg{width:16px;height:16px}
+/* Tutorial: a full-screen layer with a spotlight hole and a card. */
+#tutorial{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;z-index:1000;overflow:hidden}
+#tutorial:not([open]){display:none}
+.tutorialshade{position:fixed;border-radius:14px;box-shadow:0 0 0 200vmax #0e130fa0;outline:2px solid #f2c14e;outline-offset:2px;pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+.tutorialshade.full{left:0!important;top:0!important;width:100%!important;height:100%!important;border-radius:0;outline:0;box-shadow:none;background:#0e130fa0;transition:none}
+.tutorialcard{position:fixed;width:min(370px,calc(100vw - 24px));padding:18px 20px 16px;border-radius:16px;background:#fffdf7;color:var(--ink);box-shadow:0 18px 48px #0b100d66;line-height:1.6}
+.tutorialcard>small{font:700 12px Consolas,monospace;color:#b2412f;letter-spacing:.06em}
+.tutorialcard h2{margin:2px 0 6px;font-size:20px}
+.tutorialcard p{margin:0 0 12px;font-size:14.5px;color:#4a4b42}
+.tutorialcard kbd{margin:0 1px}
+.tutorialdots{display:flex;gap:5px}
+.tutorialdots i{width:6px;height:6px;border-radius:3px;background:#ddd6c6;transition:width .2s}
+.tutorialdots i.on{width:18px;background:#d9553f}
+.tutorialcard .dialog-actions{margin-top:14px}
+#tutorialSkip{margin-right:auto}
+/* Desktop app: only the game screen, filling the window. */
+html.app,html.app body{height:100%;overflow:hidden;background:#20261f}
+.app header.top,.app .pagehead,.app #firstperson>.sectionhead,.app footer,.app .keystrip{display:none!important}
+.app main{width:100%;margin:0;padding:0}
+.app #firstperson{position:fixed;inset:0;margin:0;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
+.app .firstperson .worldframe{flex:1;height:auto;min-height:0;border:0}
+.app #travel{position:absolute;right:14px;bottom:14px;z-index:4;max-width:calc(100% - 460px);border-radius:14px;background:#fffdf5eb;box-shadow:0 6px 18px #10181430;backdrop-filter:blur(8px)}
+.app .firstperson #destinations{padding:8px 10px;justify-content:flex-end}
+/* Convenience store: selected product, quantity stepper and confirm. */
+.shopgoods button.selected{border-color:#d9553f;background:#fff1e6;box-shadow:0 0 0 2px #d9553f33}
+.buypanel{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin-top:10px;padding:12px;border:1px solid #e6c9ae;border-radius:12px;background:#fffaf2}
+.buypanel>img{width:42px;height:42px;object-fit:contain}
+.buyinfo{display:grid;line-height:1.35}.buyinfo b{font-size:15px}.buyinfo small{color:#7a6a55;font-size:12px}
+.qtyrow,.buysum,.buyactions{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+.qtyrow small{color:#7a7465;font-size:12px}
+.qty{display:flex;align-items:stretch;border:1px solid #cdbb9c;border-radius:10px;overflow:hidden;background:#fff}
+.qty button{width:36px;border:0;background:#f6eedf;color:#5a4630;font-size:18px;font-weight:700;cursor:pointer}
+.qty button:hover:enabled{background:#efe2cb}.qty button:disabled{color:#c9bca6;cursor:default}
+.qty input{width:56px;border:0;border-inline:1px solid #e2d6c1;text-align:center;font:700 16px Consolas,monospace;color:var(--ink);padding:6px 2px;-moz-appearance:textfield}
+.qty input::-webkit-inner-spin-button,.qty input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.qty input:focus{outline:2px solid #d9553f66;outline-offset:-2px}
+.buysum{flex-wrap:wrap;gap:4px 12px;font-size:14px}.buysum b{font:700 17px Consolas,monospace;color:#b2412f}
+.buysum small{color:#7a7465;font-size:12px}.buywarn{color:#b2412f!important;font-size:12px}
+.buyactions{justify-content:flex-end;gap:8px}

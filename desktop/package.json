@@ -1,0 +1,26 @@
+{
+  "name": "last-cut",
+  "productName": "LastCut",
+  "version": "1.0.0",
+  "description": "就差一刀！砍价生活模拟器（桌面版）",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node scripts/copy-game.js",
+    "start": "npm run prepare-app && electron .",
+    "build": "npm run prepare-app && electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "club.lastcut.game",
+    "productName": "LastCut",
+    "copyright": "单人模拟游戏 · 所有金额均为虚拟货币",
+    "directories": { "output": "release" },
+    "files": ["main.js", "preload.js", "app/**/*"],
+    "win": { "icon": "build/icon.png", "target": "portable" },
+    "portable": { "artifactName": "就差一刀-${version}.exe" }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}

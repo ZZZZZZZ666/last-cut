@@ -1120,6 +1120,8 @@ gl_FragColor=vec4(c,1.0);}`;
   let place = 'home', phone = true, px = -0.5, pz = 0.16, yaw = -0.06, pitch = 0.056, lookMode = 'off', lockAttempt = 0, hoverLast = null, suppressClickUntil = 0, wantsLook = false;
   let travel = [], autoGoal = null, nextGoal = null, walk = false, lastState = '', events = {}, raf = 0, lastFrame = 0, clock = 0, step = 0, activePointer = null;
   const held = new Set(), handlers = [];
+  // Holding Shift makes the player run (keyboard walking and click-to-walk alike).
+  let shiftHeld = false, running = false, resumeLook = false;
   const goals = {
     home:{
       exit:{x:3.37, z:5.91, look:[3.37, 6.55], aim:1.2, hit:[2.7, 0, 6.3, 4.05, 2.45, 6.6]},
@@ -1134,7 +1136,7 @@ gl_FragColor=vec4(c,1.0);}`;
   };
   for (const u of units) goals.street[u.id] = {x:u.cx + 0.2, z:2.95, look:[u.cx + 0.55, 3.95], aim:1.35, hit:[u.cx - 0.65, 0, 3.55, u.cx + 1.25, 2.3, 4.65]};
   const limits = {home:[-4.44, -2.29, 4.44, 6.28], street:[-9.9, -3.7, 10.6, 4.2]};
-  const bob = () => walk ? Math.sin(step) * 0.022 : 0;
+  const bob = () => walk ? Math.sin(step) * (running ? 0.034 : 0.022) : 0;
   const cameraHeight = () => 1.5 + bob();
   const focal = () => Math.min(canvas.height * 1.02, canvas.width * 0.78);
   function free(x, z) { const [l, n, r, f] = limits[place]; return x >= l && x <= r && z >= n && z <= f && !blockers[place].some(([a, b, c, d]) => x > a - 0.1 && x < c + 0.1 && z > b - 0.1 && z < d + 0.1); }
@@ -1164,13 +1166,13 @@ gl_FragColor=vec4(c,1.0);}`;
     const id = pickGoal(cameraRay(canvas.width * 0.5, canvas.height * 0.5)), g = goals[place][id];
     return g && Math.hypot(px - g.x, pz - g.z) < 1.3 ? id : null;
   }
-  function getState() { return {place, phone, nearby:near(), moving:walk, lookMode}; }
+  function getState() { return {place, phone, nearby:near(), moving:walk, running:walk && running, lookMode}; }
   function changed() { const s = getState(), k = JSON.stringify(s); if (k !== lastState) { lastState = k; events.onChange?.(s); } }
   function stop() { travel = []; autoGoal = null; nextGoal = null; held.clear(); walk = false; }
   function turn(rad) { if (!Number.isFinite(rad) || modal()) return false; yaw = wrap(yaw + rad); changed(); return true; }
-  function setPhone(v) { if (v && place !== 'home') return false; stopMouseLook(); stop(); phone = !!v; if (!phone) pitch = clamp(pitch, -0.2, 0.25); changed(); return true; }
+  function setPhone(v) { if (v && place !== 'home') return false; resumeLook = false; stopMouseLook(); stop(); phone = !!v; if (!phone) pitch = clamp(pitch, -0.2, 0.25); changed(); return true; }
   function enter(id) {
-    const next = nextGoal; stopMouseLook(); stop(); pitch = 0.04;
+    const next = nextGoal; stop(); pitch = 0.04;
     if (id === 'exit') { place = 'street'; px = -8.34; pz = 3.05; yaw = 1.75; }
     else { place = 'home'; px = 3.37; pz = 5.4; yaw = -2.39; }
     changed(); events.onPlace?.(place);
@@ -1178,9 +1180,11 @@ gl_FragColor=vec4(c,1.0);}`;
   }
   function perform(id) {
     if (phone || modal()) return false;
+    if (id === 'home' || id === 'exit') { enter(id); return true; }
+    // Talking to someone opens a dialog that needs the cursor; look resumes when it is closed with a click.
+    resumeLook = lookMode !== 'off' && id !== 'phone';
     stopMouseLook();
-    if (id === 'home' || id === 'exit') enter(id);
-    else { stop(); if (id === 'phone') events.onPhone?.(); else if (id.startsWith('neighbor')) events.onDoor?.(id); else events.onSpot?.(id); changed(); }
+    { stop(); if (id === 'phone') events.onPhone?.(); else if (id.startsWith('neighbor')) events.onDoor?.(id); else events.onSpot?.(id); changed(); }
     return true;
   }
   function interact() { const id = near(); return id ? perform(id) : false; }
@@ -1207,7 +1211,7 @@ gl_FragColor=vec4(c,1.0);}`;
   }
   function moveTo(id) {
     if (phone || modal()) return false;
-    stopMouseLook(); stop();
+    resumeLook = false; stopMouseLook(); stop();
     const original = id;
     if (!goals[place][id]) {
       if (place === 'street' && goals.home[id]) id = 'home';
@@ -1246,22 +1250,33 @@ gl_FragColor=vec4(c,1.0);}`;
     } catch { hoverFallback(attempt); }
     return true;
   }
+  // Mouse and touch look rates are scaled by the player's sensitivity setting.
+  let sensitivity = 1;
+  function mouseLook(dx, dy) { look(dx * sensitivity, dy * sensitivity); }
+  function setSensitivity(k) { k = Number(k); if (Number.isFinite(k)) sensitivity = clamp(k, 0.2, 3); return sensitivity; }
   function look(dx, dy) {
     if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return;
     const nextPitch = clamp(pitch + dy, -1.35, 1.35);
     if (!dx && nextPitch === pitch) return;
     yaw = wrap(yaw + dx); pitch = nextPitch; changed();
   }
+  // Edge turning only applies while the cursor is over the visible part of the scene.
+  function visibleRect() {
+    const r = canvas.getBoundingClientRect();
+    return {left:Math.max(0, r.left), top:Math.max(0, r.top), right:Math.min(innerWidth, r.right), bottom:Math.min(innerHeight, r.bottom)};
+  }
+  function overScene(x, y) { const r = visibleRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }
   function edgeSpeed(position, start, end) {
-    if (end <= start) return 0;
-    const margin = Math.min(76, (end - start) * 0.14);
+    if (end <= start || position < start || position > end) return 0;
+    const margin = Math.min(60, (end - start) * 0.1);
     const left = clamp((start + margin - position) / margin, 0, 1), right = clamp((position - end + margin) / margin, 0, 1);
     return right * right - left * left;
   }
   function advanceEdgeLook(dt) {
     if (lookMode !== 'hover' || !hoverLast || dt <= 0) return;
-    const rect = canvas.getBoundingClientRect();
-    look(edgeSpeed(hoverLast[0], Math.max(0, rect.left), Math.min(innerWidth, rect.right)) * 2.7 * dt, edgeSpeed(hoverLast[1], Math.max(0, rect.top), Math.min(innerHeight, rect.bottom)) * 1.65 * dt);
+    if (!overScene(hoverLast[0], hoverLast[1])) { hoverLast = null; return; }
+    const r = visibleRect();
+    mouseLook(edgeSpeed(hoverLast[0], r.left, r.right) * 1.6 * dt, edgeSpeed(hoverLast[1], r.top, r.bottom) * 1.0 * dt);
   }
   function floorMove(ray) {
     if (ray.y >= -0.025) return;
@@ -1274,8 +1289,9 @@ gl_FragColor=vec4(c,1.0);}`;
       else if (lookMode === 'locked') stopMouseLook();
     });
     add(document, 'pointerlockerror', () => hoverFallback(lockAttempt));
-    add(document, 'mousemove', e => { if (lookMode === 'locked' && document.pointerLockElement === canvas && !phone && !modal()) look(e.movementX * 0.0026, e.movementY * 0.0026); });
+    add(document, 'mousemove', e => { if (lookMode === 'locked' && document.pointerLockElement === canvas && !phone && !modal()) mouseLook(e.movementX * 0.0026, e.movementY * 0.0026); });
     add(window, 'keydown', e => {
+      shiftHeld = e.shiftKey;
       const k = e.key.toLowerCase();
       if (k === 'escape' && (lookMode !== 'off' || wantsLook)) { stopMouseLook(); return; }
       if (e.altKey || e.metaKey || e.ctrlKey || !actionKeys.has(k) || modal() || ignoreFocused(e.target, k)) return;
@@ -1283,15 +1299,23 @@ gl_FragColor=vec4(c,1.0);}`;
       if (k === ' ' || k === 'e') { if (!e.repeat) { e.preventDefault(); interact(); } return; }
       e.preventDefault(); autoGoal = null; nextGoal = null; travel = []; held.add(k);
     });
-    add(window, 'keyup', e => held.delete(e.key.toLowerCase()));
-    add(window, 'blur', () => { stopMouseLook(); stop(); changed(); });
+    add(window, 'keyup', e => { shiftHeld = e.shiftKey; held.delete(e.key.toLowerCase()); });
+    // A dialog closed by clicking (not Esc) hands control straight back to mouse look.
+    add(document, 'cancel', () => { resumeLook = false; }, true);
+    add(document, 'close', () => {
+      if (!resumeLook) return;
+      setTimeout(() => { if (!resumeLook || modal()) return; resumeLook = false; if (!phone) startMouseLook(); }, 0);
+    }, true);
+    add(window, 'blur', () => { shiftHeld = false; stopMouseLook(); stop(); changed(); });
     add(document, 'visibilitychange', () => { if (document.hidden) { stopMouseLook(); stop(); lastFrame = 0; changed(); } });
     add(document, 'pointermove', e => {
       if (lookMode !== 'hover' || e.pointerType !== 'mouse' || phone || modal()) return;
+      if (!overScene(e.clientX, e.clientY)) { hoverLast = null; return; }
       const previous = hoverLast; hoverLast = [e.clientX, e.clientY];
-      if (previous) look((e.clientX - previous[0]) * 0.0042, (e.clientY - previous[1]) * 0.0042);
+      if (previous) mouseLook((e.clientX - previous[0]) * 0.0042, (e.clientY - previous[1]) * 0.0042);
     }, true);
-    add(document, 'pointerout', e => { if (lookMode === 'hover' && e.pointerType === 'mouse' && e.relatedTarget === null) hoverLast = [e.clientX, e.clientY]; }, true);
+    add(document, 'pointerout', e => { if (e.relatedTarget === null) hoverLast = null; }, true);
+    add(document.documentElement, 'mouseleave', () => { hoverLast = null; });
     add(canvas, 'pointerdown', e => {
       if (modal() || e.button !== 0 || performance.now() < suppressClickUntil) return;
       if (lookMode === 'locked') {
@@ -1309,7 +1333,7 @@ gl_FragColor=vec4(c,1.0);}`;
       if (!activePointer || activePointer.id !== e.pointerId) return;
       const q = activePointer;
       if (Math.hypot(e.clientX - q.x, e.clientY - q.y) > 5) q.drag = true;
-      if (q.drag) { travel = []; autoGoal = null; nextGoal = null; const s = 3.15 / Math.max(220, canvas.clientWidth); look((q.lastX - e.clientX) * s, (q.lastY - e.clientY) * s); }
+      if (q.drag) { travel = []; autoGoal = null; nextGoal = null; const s = 3.15 / Math.max(220, canvas.clientWidth); mouseLook((q.lastX - e.clientX) * s, (q.lastY - e.clientY) * s); }
       q.lastX = e.clientX; q.lastY = e.clientY;
     });
     add(canvas, 'pointercancel', () => { activePointer = null; });
@@ -1336,18 +1360,18 @@ gl_FragColor=vec4(c,1.0);}`;
         d.bob = Math.sin(clock * 1.7 + d.phase) * 0.006;
       } else if (d.marker) { d.yaw += dt * 1.6; d.bob = Math.sin(clock * 2.4 + d.x) * 0.06; }
     }
-    if (modal()) { if (wantsLook || lookMode !== 'off') stopMouseLook(); if (held.size || walk) { held.clear(); walk = false; changed(); } return; }
+    if (modal()) { if (wantsLook || lookMode !== 'off') { resumeLook = true; stopMouseLook(); } if (held.size || walk) { held.clear(); walk = false; changed(); } return; }
     advanceEdgeLook(dt);
-    const prev = walk; walk = false;
+    const prev = walk; walk = false; running = shiftHeld && !phone;
     const rot = Number(held.has('arrowright')) - Number(held.has('arrowleft'));
     if (rot) yaw = wrap(yaw + rot * dt * 1.9);
     if (!phone) {
       const f = Number(held.has('w') || held.has('arrowup')) - Number(held.has('s') || held.has('arrowdown')), a = Number(held.has('d')) - Number(held.has('a'));
       if (f || a) {
-        const m = Math.hypot(f, a), speed = 2.5 * dt / m, dx = (Math.sin(yaw) * f + Math.cos(yaw) * a) * speed, dz = (Math.cos(yaw) * f - Math.sin(yaw) * a) * speed;
+        const m = Math.hypot(f, a), speed = (running ? 4.6 : 2.5) * dt / m, dx = (Math.sin(yaw) * f + Math.cos(yaw) * a) * speed, dz = (Math.cos(yaw) * f - Math.sin(yaw) * a) * speed;
         const ox = px, oz = pz; if (free(px + dx, pz)) px += dx; if (free(px, pz + dz)) pz += dz; walk = ox !== px || oz !== pz;
       } else if (travel.length) {
-        let budget = 3.4 * dt; pitch += clamp(0.075 - pitch, -dt * 1.8, dt * 1.8);
+        let budget = (running ? 5.6 : 3.4) * dt; pitch += clamp(0.075 - pitch, -dt * 1.8, dt * 1.8);
         const aim = travel[Math.min(travel.length - 1, 4)]; approachAngle(Math.atan2(aim[0] - px, aim[1] - pz), dt);
         while (travel.length && budget > 0) { const [x, z] = travel[0], dx = x - px, dz = z - pz, dist = Math.hypot(dx, dz); if (dist <= budget) { px = x; pz = z; budget -= dist; travel.shift(); } else { px += dx * budget / dist; pz += dz * budget / dist; budget = 0; } }
         walk = true;
@@ -1358,7 +1382,7 @@ gl_FragColor=vec4(c,1.0);}`;
         if (approachAngle(Math.atan2(g.look[0] - px, g.look[1] - pz), dt) && Math.abs(wanted - pitch) < 0.05) { const action = autoGoal; autoGoal = null; perform(action); }
       }
     }
-    if (walk) step += dt * 9;
+    if (walk) step += dt * (running ? 13 : 9);
     changed();
   }
   function resize() {
@@ -1390,5 +1414,5 @@ gl_FragColor=vec4(c,1.0);}`;
   }
   function setTime(t, instant) { timeTarget = clamp(Number(t) || 0, 0, 1); if (instant) timeNow = timeTarget; }
   function setMarkers(m) { markers = {...m}; }
-  window.World = {init, getState, setPhone, interact, moveTo, turn, startMouseLook, stopMouseLook, setTime, setMarkers};
+  window.World = {init, getState, setPhone, interact, moveTo, turn, startMouseLook, stopMouseLook, setTime, setMarkers, setSensitivity, getSensitivity:() => sensitivity};
 })();
