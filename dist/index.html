@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5ee"><title>就差一刀！ · 砍价生活模拟器</title><link rel="icon" href="assets/envelope.png"><link rel="stylesheet" href="game.css"><script defer src="engine.js"></script><script defer src="world.js"></script><link rel="stylesheet" href="gain-fx.css"><script defer src="gain-fx.js"></script><script defer src="ui.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5ee"><title>就差一刀！ · 砍价生活模拟器</title><link rel="icon" href="assets/ui/envelope.svg"><link rel="stylesheet" href="game.css?v=5"><script defer src="engine.js?v=5"></script><script defer src="world.js?v=5"></script><link rel="stylesheet" href="gain-fx.css?v=5"><script defer src="gain-fx.js?v=5"></script><script defer src="ui.js?v=5"></script></head>
 <body>
 <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
-<symbol id="scissors" viewBox="0 0 20 20"><path d="M2 2h2v2h2v2h2v2h2v2h2V8h2V6h2V4h2V2h2v4h-2v2h-2v2h-2v2h2v1h2v2h1v3h-2v2h-4v-2h-2v-4H9v4H7v2H3v-2H1v-4h2v-2h4v-2H5V8H3V6H1V2zm12 13v2h3v-2zM4 15v2h3v-2z" fill-rule="evenodd"/></symbol>
+<symbol id="scissors" viewBox="0 0 24 24"><circle cx="6.3" cy="17.7" r="3"/><circle cx="17.7" cy="17.7" r="3"/><path d="m8.4 15.5 12-12M15.6 15.5l-12-12"/></symbol>
 <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
 <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
 <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-4-3-9-2v14q5-1 9 2 4-3 9-2V4q-5-1-9 2zm0 0v14"/></symbol>
@@ -18,17 +18,18 @@
 <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
 <symbol id="home" viewBox="0 0 24 24"><path d="m2 11 10-8 10 8M5 10v11h14V10m-10 11v-7h6v7"/></symbol>
 <symbol id="back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="grow" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4m5 4V8m5 8V5m-3 2 3-3 3 3"/></symbol>
 </defs></svg>
 <header class="top"><div class="topin"><div class="brand"><div class="mark"><svg><use href="#scissors"/></svg></div><div><strong>就差一刀<span>!</span></strong><small>LAST CUT CLUB</small></div></div>
 <nav class="topnav" aria-label="游戏导航"><button class="active" id="fieldNav">游戏现场</button><button id="logNav">行动记录</button></nav><div class="utilities"><button id="audioBtn" title="开启音效" aria-label="开启音效"><svg><use href="#mute"/></svg></button><button id="guide"><svg><use href="#book"/></svg>玩法指南</button></div></div></header>
-<main><div class="pagehead"><div><h1>砍价生活模拟器</h1><p>放下手里的手机，出门找街坊帮个忙。</p></div><div class="balances"><div class="balance"><span class="moneyicon"><svg><use href="#walletIcon"/></svg></span><span><small>我的钱包</small><b id="wallet">¥200.00</b></span></div><div class="balance"><span class="cashicon"><img src="assets/coin.png" alt=""></span><span><small>累计返现</small><b id="cashback">¥0.00</b></span></div></div></div>
-<section class="worldcard firstperson" id="firstperson" aria-label="第一人称游戏视窗"><div class="sectionhead"><div class="sectiontitle"><i></i><h2>第一人称视角</h2></div><div class="sceneheadright"><span id="day" class="daytag">DAY 01</span><button id="wide" aria-label="展开游戏视野" title="展开游戏视野">⛶</button></div></div>
+<main><div class="pagehead"><div><h1>砍价生活模拟器</h1><p>放下手里的手机，出门找街坊帮个忙。</p></div><div class="balances"><div class="balance"><span class="moneyicon"><svg><use href="#walletIcon"/></svg></span><span><small>我的钱包</small><b id="wallet">¥200.00</b></span></div><div class="balance"><span class="cashicon"><img src="assets/ui/coin.svg" alt=""></span><span><small>累计返现</small><b id="cashback">¥0.00</b></span></div></div></div>
+<section class="worldcard firstperson" id="firstperson" aria-label="第一人称游戏视窗"><div class="sectionhead"><div class="sectiontitle"><i></i><h2>第一人称视角</h2></div><div class="sceneheadright"><span id="day" class="daytag">DAY 01</span><button id="wide" aria-label="展开游戏视野" title="展开游戏视野"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div></div>
 <div class="worldframe" id="field"><canvas id="world" width="640" height="360" tabindex="0" aria-label="第一人称视野。放下手机后，用鼠标自由转头或俯仰，按 Esc 释放。WASD 走动，E 互动。"></canvas>
 <div class="maplabel"><svg><use href="#pin"/></svg><b id="place">我的出租屋</b></div><div class="weather"><svg><use href="#sun"/></svg>晴</div>
-<div class="crosshair" aria-hidden="true"></div><img class="restinghand" src="assets/resting-hand.png" alt="" draggable="false">
+<div class="crosshair" aria-hidden="true"></div><img class="restinghand" src="assets/illustrations/resting-hand.png" alt="" draggable="false">
 <section class="phonewrap" id="handset" aria-label="我手中的手机"><div class="device"><div class="screen"><div class="statusbar"><b id="time">09:41</b><i class="notch"></i><span class="radios"><i></i><b></b></span></div><div class="apptop"><button id="appback" hidden aria-label="返回活动主页"><svg><use href="#back"/></svg></button><span class="pdd">拼</span><b id="apptitle">拼多多活动</b><small>模拟</small></div>
-<div class="phonecontent" id="view"></div><nav class="dock" aria-label="手机导航"><button data-page="home"><svg><use href="#gift"/></svg>活动</button><button data-page="shop"><svg><use href="#bag"/></svg>商城</button><button data-page="inventory"><svg><use href="#pack"/></svg>背包</button></nav><div class="homebar"></div>
-</div></div><img class="holdinghand" src="assets/holding-hand.png" alt="" draggable="false"></section>
+<div class="phonecontent" id="view"></div><nav class="dock" aria-label="手机导航"><button data-page="home"><svg><use href="#gift"/></svg>活动</button><button data-page="shop"><svg><use href="#bag"/></svg>商城</button><button data-page="inventory"><svg><use href="#pack"/></svg>背包</button><button data-page="grow"><svg><use href="#grow"/></svg>成长</button></nav><div class="homebar"></div>
+</div></div><img class="holdinghand" src="assets/illustrations/holding-hand.png" alt="" draggable="false"></section>
 <div class="fp-controls"><div class="fp-mode"><span></span><b id="mode">我正拿着手机</b></div><div class="fp-buttons"><button id="phoneToggle" class="inkbtn"><svg><use href="#phone"/></svg><span>放下手机</span><kbd>Q</kbd></button><button hidden id="lookToggle" class="inkbtn" aria-pressed="false">鼠标环顾</button><button hidden id="interact" class="inkbtn"><span>互动</span><kbd>E</kbd></button></div></div>
 </div>
 <div id="travel" hidden><div id="destinations"></div></div>

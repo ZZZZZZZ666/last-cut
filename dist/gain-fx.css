@@ -14,9 +14,9 @@
   width: max-content;
   max-width: calc(100% - 12px);
   padding: 2px 7px 3px;
-  border: 2px solid #493320;
-  border-radius: 3px;
-  box-shadow: 2px 2px 0 #58331e77;
+  border: 1px solid #d6a65a;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px #58331e36;
   background: #ffdf84;
   color: #4e351d;
   line-height: 1.1;
@@ -52,8 +52,8 @@
 .gain-fx-badge .gain-fx-coin {
   width: 12px;
   height: 12px;
-  background: url("assets/coin.png") center/contain no-repeat;
-  image-rendering: pixelated;
+  background: url("assets/ui/coin.svg") center/contain no-repeat;
+  image-rendering: auto;
 }
 .gain-fx-glow {
   --gain-halo: #eb9c43;
