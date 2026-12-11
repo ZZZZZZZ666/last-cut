@@ -331,6 +331,11 @@
       const gr = g.createRadialGradient(64, 64, 0, 64, 64, 63); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     }, {mode:2, clamp:true, add:'night'});
+    tex('pane', 4, 4, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); }, {mode:1});
+    // Surfaces that let sunlight through, surfaces that get world-space grime, and glossy sky reflections.
+    for (const k of ['sky', 'window', 'window2', 'glass', 'pane']) TEX[k].noShadow = true;
+    for (const [k, v] of Object.entries({paving:1, asphalt:1, facade:0.8, brick:0.6, plaster:0.45, bark:0.5, wood:0.3, grain:0.25, fabric:0.2})) TEX[k].grime = v;
+    TEX.streetwin.spec = 0.6; TEX.leaf.leafy = true;
   }
 
   // ---------------------------------------------------------------- geometry builder
@@ -413,11 +418,12 @@
     }
   }
   function sph(cx, cy, cz, rx, ry, rz, mat, col, o = {}) {
-    col = C(col); const seg = o.seg || 16, rings = o.rings || 10, e = o.e || 0, us = o.us || 1, vs = o.vs || 1;
+    col = C(col); const seg = o.seg || 16, rings = o.rings || 10, e = o.e || 0, us = o.us || 1, vs = o.vs || 1, jit = o.jit || 0, js = jit ? rnd() * 97 : 0;
+    const bump = (i, j) => { if (!jit) return 1; const a = j === 0 || j === rings ? 0 : i % seg, h = Math.sin(a * 12.9898 + j * 78.233 + js) * 43758.5453; return 1 + jit * (h - Math.floor(h) - 0.5); };
     const P = (i, j) => {
-      const th = i / seg * 2 * PI, ph = j / rings * PI - PI / 2;
+      const th = i / seg * 2 * PI, ph = j / rings * PI - PI / 2, k = bump(i, j);
       const x = Math.cos(ph) * Math.cos(th), y = Math.sin(ph), z = Math.cos(ph) * Math.sin(th);
-      return [[cx + x * rx, cy + y * ry, cz + z * rz], norm3([x / rx, y / ry, z / rz]), [i / seg * us, j / rings * vs]];
+      return [[cx + x * rx * k, cy + y * ry * k, cz + z * rz * k], norm3([x / rx, y / ry, z / rz]), [i / seg * us, j / rings * vs]];
     };
     for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) quadV(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), mat, col, e);
   }
@@ -449,7 +455,7 @@
   function decal(x0, z0, x1, z1, y, mat, col, alpha) {
     quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], mat, col, undefined, alpha);
   }
-  const shadowBlob = (x, z, w, d, a = 0.45, y = 0.004) => decal(x - w / 2, z - d / 2, x + w / 2, z + d / 2, y, 'shadow', '#000000', a);
+  const shadowBlob = (x, z, w, d, a = 0.45, y = 0.004) => decal(x - w / 2, z - d / 2, x + w / 2, z + d / 2, y, 'shadow', '#000000', a * 0.6);
 
   // ---------------------------------------------------------------- props
   function pottedPlant(x, y, z, s, kind = 'monstera', pot = '#c7785a') {
@@ -497,9 +503,16 @@
       quadV([[xa, y0, f(t0)], na, [t0 * 3, 0]], [[xb, y0, f(t1)], nb, [t1 * 3, 0]], [[xb, y1, f(t1)], nb, [t1 * 3, 2]], [[xa, y1, f(t0)], na, [t0 * 3, 2]], 'fabric', col, 0);
     }
   }
+  function holeWall(x0, x1, y0, y1, z0, z1, hx0, hx1, hy0, hy1, mat, col) {
+    box(x0, y0, z0, hx0, y1, z1, mat, col, {tile:3}); box(hx1, y0, z0, x1, y1, z1, mat, col, {tile:3});
+    box(hx0, y0, z0, hx1, hy0, z1, mat, col, {tile:3}); box(hx0, hy1, z0, hx1, y1, z1, mat, col, {tile:3});
+  }
   function windowUnit(x0, x1, y0, y1, z, face, mat, depth = 0.09) {
     const d = face === '-z' ? -1 : 1, fc = '#f7f4ee';
-    panel((x0 + x1) / 2, y0, z + 0.004 * d, x1 - x0, y1 - y0, face, mat, '#ffffff', 0.88);
+    // The outside view sits a little beyond the opening, so it shifts with the viewer like real scenery.
+    const back = z - d * 1.7, bw = (x1 - x0) + 4.4, bh = (y1 - y0) + 3.2;
+    panel((x0 + x1) / 2, (y0 + y1) / 2 - bh / 2, back, bw, bh, face, mat, '#ffffff', 0.9);
+    quad([x0, y0, z - d * 0.07], [x1, y0, z - d * 0.07], [x1, y1, z - d * 0.07], [x0, y1, z - d * 0.07], [0, 0, d], 'pane', '#dfeaf0', undefined, 0.07);
     const zz = d < 0 ? [z - depth, z] : [z, z + depth];
     const t = 0.07;
     rbox(x0 - t, y1, zz[0], x1 + t, y1 + t, zz[1], 0.012, 'white', fc);
@@ -596,8 +609,9 @@
     const {L, R, N, F, H} = HOME, wall = '#efe6d6';
     box(L - 0.2, -0.1, N - 0.2, R + 0.2, 0, F + 0.2, 'wood', '#ffffff', {tile:2.4});
     box(L - 0.2, H, N - 0.2, R + 0.2, H + 0.1, F + 0.2, 'plaster', '#f6f3ec', {tile:3});
-    box(L - 0.15, 0, F, R + 0.15, H, F + 0.15, 'plaster', wall, {tile:3});
-    box(L - 0.15, 0, N - 0.15, R + 0.15, H, N, 'plaster', wall, {tile:3});
+    // Far and near walls have real openings, so sunlight and the view come through the windows.
+    holeWall(L - 0.15, R + 0.15, 0, H, F, F + 0.15, -4.1, -1.0, 0.95, 2.55, 'plaster', wall);
+    holeWall(L - 0.15, R + 0.15, 0, H, N - 0.15, N, -1.45, 1.2, 0.95, 2.4, 'plaster', wall);
     box(L - 0.15, 0, N, L, H, F, 'plaster', '#cfd9c8', {tile:3});
     box(R, 0, N, R + 0.15, H, F, 'plaster', wall, {tile:3});
     const trim = '#f6f1e8';
@@ -612,11 +626,6 @@
     tube([wx0 - 0.55, 2.78, F - 0.13], [wx1 + 0.55, 2.78, F - 0.13], 0.016, 0.016, 'metal', '#c9b28a');
     curtain(wx0 - 0.5, wx0 + 0.12, 0.3, 2.76, F - 0.14, '#efe5d2');
     curtain(wx1 - 0.12, wx1 + 0.5, 0.3, 2.76, F - 0.14, '#efe5d2');
-    const mid = (wx0 + wx1) / 2;
-    for (const [px0, px1] of [[wx0 + 0.05, mid - 0.04], [mid + 0.04, wx1 - 0.05]]) for (const [py0, py1] of [[wy0 + 0.05, 1.93], [2.0, wy1 - 0.05]]) {
-      const fp = (x, y) => [x + 0.5 * y, 0.012, F - 1.25 * y];
-      quad(fp(px0, py0), fp(px1, py0), fp(px1, py1), fp(px0, py1), [0, 1, 0], 'sunpatch', '#ffd9a0', undefined, 0.3);
-    }
 
     // Sofa.
     const sofa = '#8fa58a';
@@ -760,14 +769,14 @@
     const crown = [x + 0.08 * s, 2.6 * s, z + 0.04];
     for (const [dx, dy, dz] of [[0.9, 1.2, 0.3], [-0.8, 1.1, -0.2], [0.1, 1.4, -0.8], [-0.2, 1.3, 0.8]]) tube(crown, [crown[0] + dx * s, crown[1] + dy * s, crown[2] + dz * s], 0.09 * s, 0.05 * s, 'bark', '#ffffff', {seg:8});
     const greens = ['#6b9a55', '#5a8a4c', '#7fae63', '#4f7d45', '#8bb86b'];
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.39, d = (i ? 0.85 : 0) * s, r = (1.05 + rnd() * 0.5) * s;
-      sph(crown[0] + Math.cos(a) * d, crown[1] + (1.5 + (i % 3) * 0.45) * s, crown[2] + Math.sin(a) * d * 0.8, r, r * 0.82, r, 'leaf', pick(greens), {seg:14, rings:9, us:4, vs:3});
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.39, d = Math.sqrt(i / 26) * 1.55 * s, h = 1.0 + rnd() * 1.5 - d * 0.35;
+      const r = (0.55 + rnd() * 0.35) * s;
+      sph(crown[0] + Math.cos(a) * d, crown[1] + h * s, crown[2] + Math.sin(a) * d * 0.85, r, r * 0.8, r, 'leaf', pick(greens), {seg:12, rings:8, us:2, vs:1.5, jit:0.35});
     }
     rbox(x - 0.6, -0.04, z - 0.6, x + 0.6, 0.05, z + 0.6, 0.02, 'paving', '#bdb7ab', {tile:1});
     quad([x - 0.52, 0.053, z - 0.52], [x + 0.52, 0.053, z - 0.52], [x + 0.52, 0.053, z + 0.52], [x - 0.52, 0.053, z + 0.52], [0, 1, 0], 'leaf', '#5b4a3a', [[0, 0], [2, 0], [2, 2], [0, 2]]);
-    const off = [-SUN_STREET[0] / SUN_STREET[1] * 4 * s, -SUN_STREET[2] / SUN_STREET[1] * 4 * s];
-    shadowBlob(x + off[0], z + off[1], 4.2 * s, 3.6 * s, 0.32, 0.006);
+    shadowBlob(x, z, 1.6 * s, 1.6 * s, 0.35, 0.006);
   }
   function bench(x, z) {
     const wood = '#b07b52';
@@ -822,15 +831,15 @@
     seed = 777;
     // Sky dome, ground, road and the far side of the street.
     withT([0, 0, 0], null, () => sph(0, -10, 0, 120, 110, 120, 'sky', '#ffffff', {seg:32, rings:16, e:3, us:3}));
-    box(-60, -0.1, -3.95, 60, 0, 6, 'paving', '#d6cfc3', {tile:2});
-    rbox(-60, -0.14, -4.18, 60, 0.012, -3.9, 0.03, 'paving', '#d3cec4', {tile:2});
+    box(-64, -0.1, -3.95, 64, 0, 6, 'paving', '#d6cfc3', {tile:2});
+    rbox(-64, -0.14, -4.18, 64, 0.012, -3.9, 0.03, 'paving', '#d3cec4', {tile:2});
     box(-80, -0.3, -11.2, 80, -0.12, -4.1, 'asphalt', '#ffffff', {tile:4});
     for (let x = -60; x < 60; x += 3.2) box(x, -0.12, -7.72, x + 1.6, -0.115, -7.58, 'white', '#ebe7dc');
     box(-60, -0.12, -4.62, 60, -0.115, -4.52, 'white', '#ebe7dc');
     rbox(-80, -0.14, -11.35, 80, 0.012, -11.08, 0.03, 'paving', '#d3cec4', {tile:2});
     box(-80, -0.1, -14, 80, 0, -11.2, 'paving', '#d6cfc3', {tile:2});
-    let bx = -48;
-    while (bx < 48) {
+    let bx = -66;
+    while (bx < 66) {
       const w = 6 + rnd() * 5, h = 7 + rnd() * 10, col = pick(['#d9cfc1', '#c8d2d6', '#e3d7c6', '#cdd5c6', '#d6c7c4', '#bfc9cf']);
       box(bx, 0, -20, bx + w, h, -13.6, 'facade', col, {tile:2});
       rbox(bx - 0.1, h, -20.1, bx + w + 0.1, h + 0.3, -13.5, 0.05, 'white', mixc(hex(col), [0.3, 0.3, 0.3], 0.25));
@@ -842,13 +851,21 @@
       panel(bx + w - 1.1, 0, -13.595, 0.9, 2.2, '+z', 'shopdoor', '#ffffff', 0.3);
       bx += w + 0.25;
     }
-    for (let x = -40; x < 40; x += 7.5) {
+    for (let x = -55; x < 55; x += 7.5) {
       tube([x, 0, -12.2], [x, 2.6, -12.2], 0.15, 0.1, 'bark', '#ffffff');
-      for (let i = 0; i < 4; i++) sph(x + (i - 1.5) * 0.7, 3.8 + (i % 2) * 0.6, -12.2, 1.3, 1.1, 1.3, 'leaf', pick(['#6b9a55', '#5a8a4c', '#7fae63']), {seg:12, rings:8, us:3, vs:2});
+      for (let i = 0; i < 9; i++) sph(x + (i - 4) * 0.36 + (rnd() - 0.5) * 0.4, 3.4 + rnd() * 1.4, -12.2 + (rnd() - 0.5) * 1.2, 0.85, 0.72, 0.85, 'leaf', pick(['#6b9a55', '#5a8a4c', '#7fae63']), {seg:10, rings:7, us:2, vs:1.5, jit:0.35});
+    }
+
+    for (const sx of [-1, 1]) {
+      const x0 = sx > 0 ? 62 : -74, x1 = x0 + 12;
+      box(x0, 0, -26, x1, 16, 14, 'facade', sx > 0 ? '#cdc4b6' : '#c5ccc8', {tile:2});
+      const fx = sx > 0 ? x0 - 0.005 : x1 + 0.005;
+      for (let y = 3.1; y < 14.5; y += 2.8) for (let z = -24.5; z < 12.5; z += 1.9) panel(fx, y, z + 0.55, 1.1, 1.3, sx > 0 ? '-x' : '+x', 'streetwin', '#ffffff', rnd() < 0.5 ? 2 : 0);
+      for (let z = -12; z < 5; z += 4.2) panel(fx, 0.2, z, 3.2, 2.2, sx > 0 ? '-x' : '+x', 'shopfront', '#ffffff', 0.45);
     }
 
     // Our side: the residential block, our building entrance and the corner shop.
-    const sections = [[-30, -10.6, '#d9cbb6', 'facade'], [-10.6, -7.05, '#d5d9cf', 'facade'], [11.4, 30, '#e3dccb', 'facade'], [7.85, 11.4, '#ffffff', 'brick']];
+    const sections = [[-62, -46, '#d2c8bb', 'facade'], [-46, -30, '#c9d0cc', 'facade'], [-30, -10.6, '#d9cbb6', 'facade'], [-10.6, -7.05, '#d5d9cf', 'facade'], [11.4, 30, '#e3dccb', 'facade'], [30, 45, '#d8cfc4', 'facade'], [45, 62, '#cfd5d0', 'facade'], [7.85, 11.4, '#ffffff', 'brick']];
     for (const u of units) sections.push([u.cx - 2.45, u.cx + 2.45, u.wall, 'facade']);
     for (const [x0, x1, col, mat] of sections) {
       box(x0, 0, 4.6, x1, 9, 5.4, mat, col, {tile:2});
@@ -948,31 +965,45 @@
 
   // ---------------------------------------------------------------- renderer
   const VS = `attribute vec3 aP;attribute vec3 aN;attribute vec2 aU;attribute vec4 aC;
-uniform vec3 eye,cR,cU,cF;uniform vec2 scale,clip;uniform vec4 xf;
-varying vec3 vP,vN;varying vec2 vU;varying vec4 vC;
+uniform vec3 eye,cR,cU,cF;uniform vec2 scale,clip;uniform vec4 xf;uniform mat4 lvp;uniform float nOff;
+varying vec3 vP,vN;varying vec2 vU;varying vec4 vC;varying vec4 vL;
 void main(){float s=sin(xf.w),c=cos(xf.w);
 vec3 p=vec3(aP.x*c+aP.z*s,aP.y,-aP.x*s+aP.z*c)+xf.xyz;
 vec3 n=vec3(aN.x*c+aN.z*s,aN.y,-aN.x*s+aN.z*c);
 vec3 d=p-eye;vec3 q=vec3(dot(d,cR),dot(d,cU),dot(d,cF));
 gl_Position=vec4(q.x*scale.x,q.y*scale.y,(q.z*(clip.y+clip.x)-2.0*clip.x*clip.y)/(clip.y-clip.x),q.z);
-vP=p;vN=n;vU=aU;vC=aC;}`;
+vP=p;vN=n;vU=aU;vC=aC;vL=lvp*vec4(p+n*nOff,1.0);}`;
   const FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-uniform sampler2D tex;uniform vec3 eye,sunDir,sunCol,skyAmb,gndAmb,fogCol,skyTop,skyHor,cloudCol;uniform vec2 fog;
-uniform vec3 eTint;uniform vec3 lp[4];uniform vec3 lc[4];uniform float spec,night,mode,addK,exposure,roomH;uniform vec4 room;
-varying vec3 vP,vN;varying vec2 vU;varying vec4 vC;
+uniform sampler2D tex,smap;uniform vec3 eye,sunDir,sunCol,skyAmb,gndAmb,fogCol,skyTop,skyHor,cloudCol;uniform vec2 fog,smSize;
+uniform vec3 eTint;uniform vec3 lp[4];uniform vec3 lc[4];uniform float spec,night,mode,addK,exposure,roomH,grime,useShadow,sBias,envK;uniform vec4 room;
+varying vec3 vP,vN;varying vec2 vU;varying vec4 vC;varying vec4 vL;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
+float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y),
+mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}
+float unpackD(vec4 c){return dot(c,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}
+float sCmp(vec2 uv,float z){return step(z,unpackD(texture2D(smap,uv)));}
+float sBil(vec2 uv,float z){vec2 t=uv*smSize.x-0.5;vec2 f=fract(t);vec2 b=(floor(t)+0.5)*smSize.y;float s=smSize.y;
+return mix(mix(sCmp(b,z),sCmp(b+vec2(s,0.0),z),f.x),mix(sCmp(b+vec2(0.0,s),z),sCmp(b+vec2(s,s),z),f.x),f.y);}
+float shadowK(){if(useShadow<0.5)return 1.0;vec3 q=vL.xyz/vL.w*0.5+0.5;
+if(q.x<=0.0||q.x>=1.0||q.y<=0.0||q.y>=1.0||q.z>=1.0)return 1.0;float z=q.z-sBias;float s=0.0;
+for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=sBil(q.xy+vec2(float(i),float(j))*smSize.y,z);
+vec2 e=min(q.xy,1.0-q.xy);return mix(1.0,s/9.0,smoothstep(0.0,0.04,min(e.x,e.y)));}
 void main(){vec4 t=texture2D(tex,vU);vec3 base=t.rgb*vC.rgb;
 if(mode>1.5){gl_FragColor=vec4(base*t.a*vC.a*addK,1.0);return;}
 if(mode>0.5){gl_FragColor=vec4(base,t.a*vC.a);return;}
 vec3 v=normalize(eye-vP);
-if(vC.a>2.5){float h=clamp(-v.y,-0.2,1.0);vec3 s=mix(skyHor,skyTop,pow(max(h,0.0),0.55));
-s=mix(s,cloudCol,t.r*0.85*smoothstep(-0.02,0.12,h));gl_FragColor=vec4(s,1.0);return;}
+if(vC.a>2.5){float h=clamp(-v.y,-0.2,1.0);vec3 s=mix(skyHor,skyTop,pow(max(h,0.0),0.5));
+float sd=max(dot(-v,sunDir),0.0);s+=sunCol*(pow(sd,1400.0)*5.0+pow(sd,14.0)*0.22);
+s=mix(s,cloudCol*(0.92+0.2*sd),t.r*0.85*smoothstep(-0.02,0.12,h));gl_FragColor=vec4(s,1.0);return;}
+if(grime>0.0){float g=vnoise(vP*1.1)*0.55+vnoise(vP*4.3)*0.45,g2=vnoise(vP*0.21);base*=1.0+grime*((g-0.5)*0.24+(g2-0.5)*0.22);}
 vec3 n=normalize(vN);if(dot(n,v)<0.0)n=-n;
-vec3 L=mix(gndAmb,skyAmb,n.y*0.5+0.5);float d=max(dot(n,sunDir),0.0);L+=sunCol*d;
+float sh=shadowK();vec3 L=mix(gndAmb,skyAmb,n.y*0.5+0.5);float d=max(dot(n,sunDir),0.0)*sh;L+=sunCol*d;
 vec3 sp=sunCol*pow(max(dot(n,normalize(sunDir+v)),0.0),48.0)*spec*d;
 for(int i=0;i<4;i++){vec3 q=lp[i]-vP;float r=length(q);vec3 l=q/max(r,0.001);float a=1.0/(1.0+r*r*0.45);float k=max(dot(n,l),0.0)*0.85+0.15;
 L+=lc[i]*k*a;sp+=lc[i]*a*pow(max(dot(n,normalize(l+v)),0.0),32.0)*spec;}
@@ -980,12 +1011,32 @@ float ao=1.0-(1.0-abs(n.y))*0.26*(1.0-smoothstep(0.0,0.6,vP.y));
 if(roomH>0.0){ao*=1.0-0.14*smoothstep(roomH-0.8,roomH,vP.y);
 float ex=abs(n.x)>0.5?1.0:smoothstep(0.0,0.7,min(vP.x-room.x,room.z-vP.x));
 float ez=abs(n.z)>0.5?1.0:smoothstep(0.0,0.7,min(vP.z-room.y,room.w-vP.z));ao*=mix(0.72,1.0,ex*ez);}
+vec3 r=reflect(-v,n);float fr=pow(1.0-max(dot(n,v),0.0),5.0);
+vec3 env=mix(gndAmb*0.7,mix(skyHor,skyTop,clamp(r.y,0.0,1.0)),smoothstep(-0.12,0.12,r.y));
+sp+=env*(0.03+0.97*fr)*spec*envK*ao;
 float e=vC.a>1.5?night:vC.a;
 vec3 c=mix(base*L*ao+sp,base*1.25*eTint,e);
-c=aces(c*exposure);
+c=aces(c*exposure);float lum=dot(c,vec3(0.2126,0.7152,0.0722));c=clamp(mix(vec3(lum),c,1.1),0.0,1.0);
 float f=smoothstep(fog.x,fog.y,length(vP-eye));c=mix(c,fogCol,f);
 gl_FragColor=vec4(c,1.0);}`;
 
+  const SVS = `attribute vec3 aP;uniform vec4 xf;uniform mat4 lvp;varying vec3 sP;varying float sD;
+void main(){float s=sin(xf.w),c=cos(xf.w);vec3 p=vec3(aP.x*c+aP.z*s,aP.y,-aP.x*s+aP.z*c)+xf.xyz;vec4 q=lvp*vec4(p,1.0);gl_Position=q;sP=p;sD=q.z*0.5+0.5;}`;
+  const SFS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform float leafy;varying vec3 sP;varying float sD;
+float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y),
+mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}
+void main(){if(leafy>0.5&&vnoise(sP*3.2)*0.6+vnoise(sP*9.0)*0.4>0.6)discard;
+vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);gl_FragColor=e;}`;
+  // Sun shadows: one shadow map that follows the player outside and covers the whole flat indoors.
+  const SM = 2048;
+  let sprog = null, SU = {}, shadowFB = null, shadowTex = null;
   let canvas, gl, prog, U = {}, A = {}, GPU = {}, dynamic = [], ready = false, fallback = false;
   function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s; }
   function upload(mesh) {
@@ -998,11 +1049,13 @@ gl_FragColor=vec4(c,1.0);}`;
     return list.sort((a, b) => a.mode - b.mode);
   }
   function setupGL() {
-    prog = gl.createProgram(); gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+    prog = gl.createProgram(); gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    ['aP', 'aN', 'aU', 'aC'].forEach((k, i) => gl.bindAttribLocation(prog, i, k)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
+    setupShadows();
     gl.useProgram(prog);
     for (const k of ['aP', 'aN', 'aU', 'aC']) { A[k] = gl.getAttribLocation(prog, k); gl.enableVertexAttribArray(A[k]); }
-    for (const k of ['eTint', 'eye', 'cR', 'cU', 'cF', 'scale', 'clip', 'xf', 'tex', 'sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol', 'fog', 'spec', 'night', 'mode', 'addK', 'exposure', 'roomH', 'room']) U[k] = gl.getUniformLocation(prog, k);
+    for (const k of ['eTint', 'eye', 'cR', 'cU', 'cF', 'scale', 'clip', 'xf', 'tex', 'sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol', 'fog', 'spec', 'night', 'mode', 'addK', 'exposure', 'roomH', 'room', 'lvp', 'nOff', 'smap', 'smSize', 'useShadow', 'sBias', 'grime', 'envK']) U[k] = gl.getUniformLocation(prog, k);
     U.lp = gl.getUniformLocation(prog, 'lp'); U.lc = gl.getUniformLocation(prog, 'lc');
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -1032,12 +1085,57 @@ gl_FragColor=vec4(c,1.0);}`;
       dynamic.push({place:'street', id:'mark-' + id, target:id, x, y, z, yaw:0, gpu:mk, marker:true, visible:() => !!markers[id]});
     }
   }
+  function setupShadows() {
+    try {
+      sprog = gl.createProgram(); gl.attachShader(sprog, compile(gl.VERTEX_SHADER, SVS)); gl.attachShader(sprog, compile(gl.FRAGMENT_SHADER, SFS));
+      gl.bindAttribLocation(sprog, 0, 'aP'); gl.linkProgram(sprog);
+      if (!gl.getProgramParameter(sprog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(sprog));
+      for (const k of ['xf', 'lvp', 'leafy']) SU[k] = gl.getUniformLocation(sprog, k);
+      shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SM, SM, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      const depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SM, SM);
+      shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('shadow framebuffer incomplete');
+    } catch (err) { console.warn('Sun shadows unavailable:', err); shadowFB = null; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  // Orthographic light camera over the area that matters right now; snapped to whole texels so shadows do not shimmer.
+  function lightMatrix(sunDir) {
+    const f = scaleC(sunDir, -1), up = Math.abs(f[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0];
+    const r = norm3(cross(up, f)), u = cross(f, r);
+    const home = place === 'home', hw = home ? 7.4 : 22, dh = home ? 14 : 60;
+    const c = home ? [0, 1.5, 2] : [px + Math.sin(yaw) * 12, 0, pz + Math.cos(yaw) * 12];
+    const texel = 2 * hw / SM, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cr = Math.round(dot(c, r) / texel) * texel, cu = Math.round(dot(c, u) / texel) * texel;
+    return {texel, m:[r[0] / hw, u[0] / hw, f[0] / dh, 0, r[1] / hw, u[1] / hw, f[1] / dh, 0, r[2] / hw, u[2] / hw, f[2] / dh, 0, -cr / hw, -cu / hw, -dot(c, f) / dh, 1], depth:2 * dh};
+  }
+  function renderShadows(L, objs) {
+    if (!shadowFB) return null;
+    const lm = lightMatrix(L.sunDir);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SM, SM);
+    gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(sprog); gl.uniformMatrix4fv(SU.lvp, false, lm.m);
+    for (const i of [1, 2, 3]) gl.disableVertexAttribArray(i);
+    const draw = list => { for (const d of list) {
+      const t = TEX[d.mat]; if (d.mode !== 0 || t.noShadow) continue;
+      gl.uniform1f(SU.leafy, t.leafy ? 1 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, d.buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 48, 0); gl.drawArrays(gl.TRIANGLES, 0, d.count);
+    } };
+    gl.uniform4f(SU.xf, 0, 0, 0, 0); draw(GPU[place]);
+    for (const d of objs) { if (d.marker) continue; gl.uniform4f(SU.xf, d.x, d.y + (d.bob || 0), d.z, d.yaw); draw(d.gpu); }
+    for (const i of [1, 2, 3]) gl.enableVertexAttribArray(i);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(prog);
+    return lm;
+  }
   function drawList(list, mode, color) {
     for (const d of list) {
       if (d.mode !== mode) continue;
       const t = TEX[d.mat];
       gl.bindTexture(gl.TEXTURE_2D, t.gl);
-      gl.uniform1f(U.spec, t.spec || 0); gl.uniform1f(U.mode, t.mode);
+      gl.uniform1f(U.spec, t.spec || 0); gl.uniform1f(U.mode, t.mode); gl.uniform1f(U.grime, t.grime || 0);
       gl.uniform3fv(U.eTint, t.view ? env.viewTint : [1, 1, 1]);
       if (t.mode === 2) gl.uniform1f(U.addK, t.add === 'sun' ? env.sunK : env.night);
       gl.bindBuffer(gl.ARRAY_BUFFER, d.buf);
@@ -1057,17 +1155,17 @@ gl_FragColor=vec4(c,1.0);}`;
     env.night = night; env.sunK = 1 - smooth(0.45, 0.95, t);
     env.viewTint = scaleC(mixc([1, 1, 1], [0.95, 0.62, 0.6], dusk), 1 - 0.45 * night);
     const sunCol = scaleC(mixc([1, 0.95, 0.86], [1, 0.62, 0.38], dusk), 1 - 0.62 * night);
-    const skyTop = mixc([0.36, 0.6, 0.9], [0.24, 0.27, 0.52], dusk), skyHor = mixc([0.83, 0.9, 0.96], [0.98, 0.68, 0.5], dusk);
+    const skyTop = mixc([0.26, 0.5, 0.86], [0.22, 0.25, 0.5], dusk), skyHor = mixc([0.78, 0.86, 0.94], [0.98, 0.68, 0.5], dusk);
     const lights = [];
     let o;
     if (place === 'home') {
-      o = {sunDir:norm3([-0.3, 0.62, 0.72]), sunCol:scaleC(sunCol, 0.55), skyAmb:mixc([0.74, 0.72, 0.68], [0.5, 0.46, 0.52], dusk), gndAmb:mixc([0.5, 0.44, 0.38], [0.36, 0.3, 0.3], dusk), fog:[60, 80], fogCol:skyHor, room:[HOME.L, HOME.N, HOME.R, HOME.F], roomH:HOME.H, exposure:1.08};
+      o = {sunDir:norm3([-0.32, 0.46, 0.83]), sunCol:scaleC(sunCol, 1.9), skyAmb:mixc([0.62, 0.61, 0.59], [0.48, 0.44, 0.5], dusk), gndAmb:mixc([0.5, 0.43, 0.36], [0.36, 0.3, 0.3], dusk), fog:[60, 80], fogCol:skyHor, room:[HOME.L, HOME.N, HOME.R, HOME.F], roomH:HOME.H, exposure:1.06, envK:0.25};
       lights.push([[-2.55, 1.7, 5.7], scaleC([0.55, 0.55, 0.52], 1 - 0.7 * night)]);
       lights.push([[0.48, 1.55, 5.62], scaleC([1, 0.72, 0.42], 0.12 + 0.95 * night)]);
       lights.push([[0, 2.55, 2.0], scaleC([1, 0.86, 0.66], 0.95 * night)]);
       lights.push([[-4.4, 0.85, -0.5], scaleC([1, 0.7, 0.4], 0.08 + 0.55 * night)]);
     } else {
-      o = {sunDir:SUN_STREET, sunCol:scaleC(sunCol, 0.78), skyAmb:mixc([0.66, 0.72, 0.82], [0.42, 0.42, 0.6], dusk), gndAmb:mixc([0.5, 0.47, 0.42], [0.34, 0.3, 0.32], dusk), fog:[26, 110], fogCol:skyHor, room:[0, 0, 0, 0], roomH:0, exposure:0.98};
+      o = {sunDir:SUN_STREET, sunCol:scaleC(sunCol, 1.3), skyAmb:mixc([0.5, 0.57, 0.68], [0.38, 0.38, 0.55], dusk), gndAmb:mixc([0.44, 0.41, 0.37], [0.32, 0.28, 0.3], dusk), fog:[30, 130], fogCol:skyHor, room:[0, 0, 0, 0], roomH:0, exposure:0.95, envK:1};
       lights.push([[-9.0, 4.0, -2.8], scaleC([1, 0.8, 0.5], 2.2 * night)]);
       lights.push([[6.3, 4.0, -2.8], scaleC([1, 0.8, 0.5], 2.2 * night)]);
       lights.push([[9.6, 1.6, 3.7], scaleC([0.95, 0.98, 1], 0.25 + 0.9 * night)]);
@@ -1080,6 +1178,8 @@ gl_FragColor=vec4(c,1.0);}`;
   function render() {
     if (!ready || fallback) return;
     const w = canvas.width, h = canvas.height, L = lighting();
+    const objs = dynamic.filter(d => d.place === place && (!d.visible || d.visible()));
+    const lm = renderShadows(L, objs);
     gl.viewport(0, 0, w, h);
     gl.clearColor(L.skyHor[0], L.skyHor[1], L.skyHor[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -1092,8 +1192,12 @@ gl_FragColor=vec4(c,1.0);}`;
     const lp = [], lc = [];
     for (let i = 0; i < 4; i++) { const l = L.lights[i] || [[0, -100, 0], [0, 0, 0]]; lp.push(...l[0]); lc.push(...l[1]); }
     gl.uniform3fv(U.lp, lp); gl.uniform3fv(U.lc, lc);
+    gl.uniform1f(U.useShadow, lm ? 1 : 0); gl.uniform1f(U.envK, L.envK);
+    if (lm) {
+      gl.uniformMatrix4fv(U.lvp, false, lm.m); gl.uniform1f(U.nOff, lm.texel * 1.6); gl.uniform1f(U.sBias, 0.012 / lm.depth);
+      gl.uniform2f(U.smSize, SM, 1 / SM); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(U.smap, 1);
+    } else { gl.uniformMatrix4fv(U.lvp, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); gl.uniform1f(U.nOff, 0); }
     gl.activeTexture(gl.TEXTURE0); gl.uniform1i(U.tex, 0);
-    const objs = dynamic.filter(d => d.place === place && (!d.visible || d.visible()));
     const pass = (mode) => {
       gl.uniform4f(U.xf, 0, 0, 0, 0); drawList(GPU[place], mode);
       for (const d of objs) {
@@ -1414,5 +1518,7 @@ gl_FragColor=vec4(c,1.0);}`;
   }
   function setTime(t, instant) { timeTarget = clamp(Number(t) || 0, 0, 1); if (instant) timeNow = timeTarget; }
   function setMarkers(m) { markers = {...m}; }
-  window.World = {init, getState, setPhone, interact, moveTo, turn, startMouseLook, stopMouseLook, setTime, setMarkers, setSensitivity, getSensitivity:() => sensitivity};
+  // Debug-only camera placement for visual checks (enabled with #debug in the URL).
+  function debugPose(p) { if (!location.hash.includes('debug')) return false; stop(); phone = false; place = p.place || place; px = p.x ?? px; pz = p.z ?? pz; yaw = p.yaw ?? yaw; pitch = p.pitch ?? pitch; if (p.t !== undefined) { timeTarget = timeNow = p.t; } changed(); return true; }
+  window.World = {init, getState, setPhone, interact, moveTo, turn, startMouseLook, stopMouseLook, setTime, setMarkers, setSensitivity, getSensitivity:() => sensitivity, __pose:debugPose};
 })();
