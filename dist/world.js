@@ -1,7 +1,7 @@
 (() => {
   'use strict';
-  // A small lit WebGL renderer. Every surface is real geometry with smooth normals,
-  // soft painted textures (linear + mipmapped) and a time-of-day lighting model.
+  // The world: procedural geometry and game movement, drawn with three.js (PBR, sun shadows, bloom),
+  // photo materials, realistic animated people and a time-of-day lighting model.
   const PI = Math.PI;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -964,254 +964,222 @@
       [8.25, 3.65, 8.75, 4.15], [9.9, 3.65, 11.05, 4.6], [-2.75, 3.95, -1.45, 4.45], [2.4, 3.9, 3.7, 4.4], [-10.35, 4.3, -9.45, 4.6]]);
   }
 
-  // ---------------------------------------------------------------- renderer
-  const VS = `attribute vec3 aP;attribute vec3 aN;attribute vec2 aU;attribute vec4 aC;
-uniform vec3 eye,cR,cU,cF;uniform vec2 scale,clip;uniform vec4 xf;uniform mat4 lvp;uniform float nOff;
-varying vec3 vP,vN;varying vec2 vU;varying vec4 vC;varying vec4 vL;
-void main(){float s=sin(xf.w),c=cos(xf.w);
-vec3 p=vec3(aP.x*c+aP.z*s,aP.y,-aP.x*s+aP.z*c)+xf.xyz;
-vec3 n=vec3(aN.x*c+aN.z*s,aN.y,-aN.x*s+aN.z*c);
-vec3 d=p-eye;vec3 q=vec3(dot(d,cR),dot(d,cU),dot(d,cF));
-gl_Position=vec4(q.x*scale.x,q.y*scale.y,(q.z*(clip.y+clip.x)-2.0*clip.x*clip.y)/(clip.y-clip.x),q.z);
-vP=p;vN=n;vU=aU;vC=aC;vL=lvp*vec4(p+n*nOff,1.0);}`;
-  const FS = `#ifdef BUMP
-#extension GL_OES_standard_derivatives : enable
-#endif
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-uniform sampler2D tex,smap;uniform vec3 eye,sunDir,sunCol,skyAmb,gndAmb,fogCol,skyTop,skyHor,cloudCol;uniform vec2 fog,smSize;
-uniform vec3 eTint;uniform vec3 lp[4];uniform vec3 lc[4];uniform float spec,night,mode,addK,exposure,roomH,grime,useShadow,sBias,envK,bump;uniform vec4 room;uniform vec3 bounce;
-varying vec3 vP,vN;varying vec2 vU;varying vec4 vC;varying vec4 vL;
-vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
-float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
-return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y),
-mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}
-float unpackD(vec4 c){return dot(c,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}
-float sCmp(vec2 uv,float z){return step(z,unpackD(texture2D(smap,uv)));}
-float sBil(vec2 uv,float z){vec2 t=uv*smSize.x-0.5;vec2 f=fract(t);vec2 b=(floor(t)+0.5)*smSize.y;float s=smSize.y;
-return mix(mix(sCmp(b,z),sCmp(b+vec2(s,0.0),z),f.x),mix(sCmp(b+vec2(0.0,s),z),sCmp(b+vec2(s,s),z),f.x),f.y);}
-float shadowK(){if(useShadow<0.5)return 1.0;vec3 q=vL.xyz/vL.w*0.5+0.5;
-if(q.x<=0.0||q.x>=1.0||q.y<=0.0||q.y>=1.0||q.z>=1.0)return 1.0;float z=q.z-sBias;float s=0.0;
-for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=sBil(q.xy+vec2(float(i),float(j))*smSize.y,z);
-vec2 e=min(q.xy,1.0-q.xy);return mix(1.0,s/9.0,smoothstep(0.0,0.04,min(e.x,e.y)));}
-void main(){vec4 t=texture2D(tex,vU);vec3 base=t.rgb*vC.rgb;
-#ifdef BUMP
-vec3 dpx=dFdx(vP),dpy=dFdy(vP);float hgt=dot(t.rgb,vec3(0.3,0.59,0.11));float dhx=dFdx(hgt),dhy=dFdy(hgt);
-#endif
-if(mode>1.5){gl_FragColor=vec4(base*t.a*vC.a*addK,1.0);return;}
-if(mode>0.5){gl_FragColor=vec4(base,t.a*vC.a);return;}
-vec3 v=normalize(eye-vP);
-if(vC.a>2.5){float h=clamp(-v.y,-0.2,1.0);vec3 s=mix(skyHor,skyTop,pow(max(h,0.0),0.5));
-float sd=max(dot(-v,sunDir),0.0);s+=sunCol*(pow(sd,1400.0)*5.0+pow(sd,14.0)*0.22);
-s=mix(s,cloudCol*(0.92+0.2*sd),t.r*0.85*smoothstep(-0.02,0.12,h));gl_FragColor=vec4(s,1.0);return;}
-if(grime>0.0){float g=vnoise(vP*1.1)*0.55+vnoise(vP*4.3)*0.45,g2=vnoise(vP*0.21);base*=1.0+grime*((g-0.5)*0.24+(g2-0.5)*0.22);}
-vec3 n=normalize(vN);if(dot(n,v)<0.0)n=-n;
-#ifdef BUMP
-if(bump>0.0){float k=bump*(1.0-smoothstep(7.0,22.0,length(vP-eye)));vec3 r1=cross(dpy,n),r2=cross(n,dpx);float det=dot(dpx,r1);
-vec3 gr=sign(det)*(dhx*r1+dhy*r2)*k;n=normalize(abs(det)*n-gr);}
-#endif
-float sh=shadowK();vec3 L=mix(gndAmb,skyAmb,n.y*0.5+0.5)+bounce*(0.65-0.45*n.y);float d=max(dot(n,sunDir),0.0)*sh;L+=sunCol*d;
-vec3 sp=sunCol*pow(max(dot(n,normalize(sunDir+v)),0.0),48.0)*spec*d;
-for(int i=0;i<4;i++){vec3 q=lp[i]-vP;float r=length(q);vec3 l=q/max(r,0.001);float a=1.0/(1.0+r*r*0.45);float k=max(dot(n,l),0.0)*0.85+0.15;
-L+=lc[i]*k*a;sp+=lc[i]*a*pow(max(dot(n,normalize(l+v)),0.0),32.0)*spec;}
-float ao=1.0-(1.0-abs(n.y))*0.26*(1.0-smoothstep(0.0,0.6,vP.y));
-if(roomH>0.0){ao*=1.0-0.14*smoothstep(roomH-0.8,roomH,vP.y);
-float ex=abs(n.x)>0.5?1.0:smoothstep(0.0,0.7,min(vP.x-room.x,room.z-vP.x));
-float ez=abs(n.z)>0.5?1.0:smoothstep(0.0,0.7,min(vP.z-room.y,room.w-vP.z));ao*=mix(0.72,1.0,ex*ez);}
-vec3 r=reflect(-v,n);float fr=pow(1.0-max(dot(n,v),0.0),5.0);
-vec3 env=mix(gndAmb*0.7,mix(skyHor,skyTop,clamp(r.y,0.0,1.0)),smoothstep(-0.12,0.12,r.y));
-sp+=env*(0.03+0.97*fr)*spec*envK*ao;
-float e=vC.a>1.5?night:vC.a;
-vec3 c=mix(base*L*ao+sp,base*1.25*eTint,e);
-c=aces(c*exposure);float lum=dot(c,vec3(0.2126,0.7152,0.0722));c=clamp(mix(vec3(lum),c,1.1),0.0,1.0);
-float f=smoothstep(fog.x,fog.y,length(vP-eye));c=mix(c,fogCol,f);
-gl_FragColor=vec4(c,1.0);}`;
-
-  const SVS = `attribute vec3 aP;uniform vec4 xf;uniform mat4 lvp;varying vec3 sP;varying float sD;
-void main(){float s=sin(xf.w),c=cos(xf.w);vec3 p=vec3(aP.x*c+aP.z*s,aP.y,-aP.x*s+aP.z*c)+xf.xyz;vec4 q=lvp*vec4(p,1.0);gl_Position=q;sP=p;sD=q.z*0.5+0.5;}`;
-  const SFS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-uniform float leafy;varying vec3 sP;varying float sD;
-float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
-return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y),
-mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}
-void main(){if(leafy>0.5&&vnoise(sP*3.2)*0.6+vnoise(sP*9.0)*0.4>0.6)discard;
-vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);gl_FragColor=e;}`;
-  // Post-processing: bright pass, separable blur at quarter size, then FXAA + bloom + grade + vignette.
-  const PVS = `attribute vec2 aP;varying vec2 uv;void main(){uv=aP*0.5+0.5;gl_Position=vec4(aP,0.0,1.0);}`;
-  const PHEAD = `#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-varying vec2 uv;uniform sampler2D src;uniform vec2 px;`;
-  const BRIGHT_FS = PHEAD + `
-void main(){vec3 c=(texture2D(src,uv+px*vec2(-1.0,-1.0)).rgb+texture2D(src,uv+px*vec2(1.0,-1.0)).rgb+texture2D(src,uv+px*vec2(-1.0,1.0)).rgb+texture2D(src,uv+px*vec2(1.0,1.0)).rgb)*0.25;
-float l=dot(c,vec3(0.2126,0.7152,0.0722));gl_FragColor=vec4(c*smoothstep(0.72,1.0,l),1.0);}`;
-  const BLUR_FS = PHEAD + `uniform vec2 dir;
-void main(){vec2 o1=dir*px*1.3846,o2=dir*px*3.2308;
-vec3 c=texture2D(src,uv).rgb*0.227+(texture2D(src,uv+o1).rgb+texture2D(src,uv-o1).rgb)*0.316+(texture2D(src,uv+o2).rgb+texture2D(src,uv-o2).rgb)*0.0703;
-gl_FragColor=vec4(c,1.0);}`;
-  const COMPOSE_FS = PHEAD + `uniform sampler2D bloomT;uniform float bloomK,vig,warm;
-vec3 fxaa(vec2 p){vec3 W=vec3(0.299,0.587,0.114);
-vec3 cNW=texture2D(src,p+px*vec2(-1.0,-1.0)).rgb,cNE=texture2D(src,p+px*vec2(1.0,-1.0)).rgb,cSW=texture2D(src,p+px*vec2(-1.0,1.0)).rgb,cSE=texture2D(src,p+px*vec2(1.0,1.0)).rgb,cM=texture2D(src,p).rgb;
-float lNW=dot(cNW,W),lNE=dot(cNE,W),lSW=dot(cSW,W),lSE=dot(cSE,W),lM=dot(cM,W);
-float lMin=min(lM,min(min(lNW,lNE),min(lSW,lSE))),lMax=max(lM,max(max(lNW,lNE),max(lSW,lSE)));
-if(lMax-lMin<max(0.0312,lMax*0.125))return cM;
-vec2 d=vec2(-((lNW+lNE)-(lSW+lSE)),(lNW+lSW)-(lNE+lSE));
-float red=max((lNW+lNE+lSW+lSE)*0.03125,0.0078125);float rc=1.0/(min(abs(d.x),abs(d.y))+red);
-d=clamp(d*rc,-8.0,8.0)*px;
-vec3 a=0.5*(texture2D(src,p+d*(-0.1667)).rgb+texture2D(src,p+d*0.1667).rgb);
-vec3 b=a*0.5+0.25*(texture2D(src,p-d*0.5).rgb+texture2D(src,p+d*0.5).rgb);
-float lb=dot(b,W);return (lb<lMin||lb>lMax)?a:b;}
-void main(){vec3 c=fxaa(uv)+texture2D(bloomT,uv).rgb*bloomK;
-c=c/(1.0+max(c-1.0,0.0));
-c=mix(c,c*c*(3.0-2.0*c),0.18);c*=vec3(1.0+0.025*warm,1.0+0.006*warm,1.0-0.02*warm);
-vec2 q=uv-0.5;c*=1.0-vig*smoothstep(0.25,0.85,dot(q,q)*2.2);
-c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;
-gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);}`;
-  let post = null, quad3 = null;
-  // Quality: 'auto' starts on high and drops to 'low' if the device cannot keep up.
+  // ---------------------------------------------------------------- renderer (three.js)
+  // The layout is authored with +x on the right when facing +z. three.js is right-handed, so everything
+  // lives under a root group mirrored on x; signs and text then read the right way round.
   const TOUCH = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
   let quality = localStorage.getItem('last-cut.quality') || 'auto', tier = quality === 'low' ? 'low' : 'high';
   let perf = {t:0, n:0, sum:0, done:quality !== 'auto'};
-  // Sun shadows: one shadow map that follows the player outside and covers the whole flat indoors.
-  let SM = 2048, shadowDepth = null;
-  let sprog = null, SU = {}, shadowFB = null, shadowTex = null;
-  let canvas, gl, prog, U = {}, A = {}, GPU = {}, dynamic = [], ready = false, fallback = false;
-  function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s; }
-  function upload(mesh) {
-    const list = [];
-    for (const [mat, verts] of Object.entries(mesh.groups)) {
-      if (!verts.length) continue;
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
-      list.push({mat, buf:b, count:verts.length / 12, mode:TEX[mat].mode});
-    }
-    return list.sort((a, b) => a.mode - b.mode);
+  let canvas, X = null, renderer = null, scene, camera, root, sun, hemi, composer = null, bloom = null, skyMat = null, sizeKey = '';
+  let dynamic = [], ready = false, fallback = false;
+  const places = {}, mats = {}, lamps = [], mixers = [], canvasTex = new Map(), pbrSets = {};
+  const U3 = {night:{value:0}, tint:{value:null}, white:{value:null}, ek:{value:2.4}};
+  const NOISE = `float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y),
+mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}`;
+  // Photo-based surfaces (Poly Haven, CC0). rep = texture repeats per UV unit of the builder.
+  const PBR = {
+    wood:{set:'laminate_floor_02', rep:1.6},
+    plaster:{set:'painted_plaster_wall', rep:2},
+    facade:{set:'plastered_wall', rep:1},
+    paving:{set:'concrete_pavement', rep:1},
+    asphalt:{set:'asphalt_04', rep:1.3},
+    brick:{set:'red_brick', rep:1.6},
+    bark:{set:'bark_brown_02', rep:1},
+    fabric:{set:'denmin_fabric_02', rep:2.5, keepMap:true}
+  };
+  // Realistic people (Microsoft Rocketbox, MIT): avatar file and matching idle animation.
+  const AVATARS = {neighbor1:['f14', 'f'], neighbor2:['m10', 'm'], neighbor3:['m14', 'm'], shop:['m07', 'm']};
+  const lin = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  function setLin(color, c, k = 1) { return color.setRGB(lin(c[0]) * k, lin(c[1]) * k, lin(c[2]) * k); }
+
+  function textureOf(t) {
+    const T = X.THREE;
+    if (canvasTex.has(t.src)) return canvasTex.get(t.src);
+    const tx = new T.CanvasTexture(t.src);
+    tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tx.wrapS = tx.wrapT = t.clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping;
+    canvasTex.set(t.src, tx); return tx;
   }
-  function setupGL() {
-    const deriv = gl.getExtension('OES_standard_derivatives');
-    prog = gl.createProgram(); gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, (deriv ? '#define BUMP 1\n' : '') + FS));
-    ['aP', 'aN', 'aU', 'aC'].forEach((k, i) => gl.bindAttribLocation(prog, i, k)); gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
-    setupShadows(); setupPost();
-    gl.useProgram(prog);
-    for (const k of ['aP', 'aN', 'aU', 'aC']) { A[k] = gl.getAttribLocation(prog, k); gl.enableVertexAttribArray(A[k]); }
-    for (const k of ['eTint', 'eye', 'cR', 'cU', 'cF', 'scale', 'clip', 'xf', 'tex', 'sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol', 'fog', 'spec', 'night', 'mode', 'addK', 'exposure', 'roomH', 'room', 'lvp', 'nOff', 'smap', 'smSize', 'useShadow', 'sBias', 'grime', 'envK', 'bump', 'bounce']) U[k] = gl.getUniformLocation(prog, k);
-    U.lp = gl.getUniformLocation(prog, 'lp'); U.lc = gl.getUniformLocation(prog, 'lc');
-    const aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    const cache = new Map();
-    for (const t of Object.values(TEX)) {
-      if (cache.has(t.src)) { t.gl = cache.get(t.src); continue; }
-      const g = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, g);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.src);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      const w = t.clamp ? gl.CLAMP_TO_EDGE : gl.REPEAT; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w);
-      if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-      t.gl = g; cache.set(t.src, g);
+  function pbrSet(p) {
+    const key = p.set + p.rep;
+    if (pbrSets[key]) return pbrSets[key];
+    const T = X.THREE, loader = new T.TextureLoader(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const load = (kind, srgb, done) => {
+      const tx = loader.load('assets/materials/' + p.set + '_' + kind + '.jpg', done && (t => done(t.image)));
+      tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.repeat.set(p.rep, p.rep); tx.anisotropy = aniso;
+      if (srgb) tx.colorSpace = T.SRGBColorSpace;
+      return tx;
+    };
+    let gotImage; const image = new Promise(ok => gotImage = ok);
+    return pbrSets[key] = {diff:load('diff', true, gotImage), nor:load('nor'), rough:load('rough'), image};
+  }
+  // Average linear colour of an image or canvas, used to keep each photo material at the painted texture's colour.
+  function averageColor(src) {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const g = c.getContext('2d'); g.drawImage(src, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data, a = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) a[k] += lin(d[i + k] / 255);
+    return a.map(v => v / (d.length / 4));
+  }
+  // Lit materials share one shader patch: per-vertex glow (0..1 constant, 2 = after dusk) and world-space grime.
+  function patch(m, grime, view) {
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, {uNight:U3.night, uTint:view ? U3.tint : U3.white, uEK:U3.ek, uGrime:{value:grime}});
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float emis;\nvarying float vEmis;\nvarying vec3 vWp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEmis = emis;\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vEmis;\nvarying vec3 vWp;\nuniform float uNight, uEK, uGrime;\nuniform vec3 uTint;\n' + NOISE)
+        .replace('#include <color_fragment>', '#include <color_fragment>\nif (uGrime > 0.0) { float g = vnoise(vWp * 1.1) * 0.55 + vnoise(vWp * 4.3) * 0.45, g2 = vnoise(vWp * 0.21); diffuseColor.rgb *= 1.0 + uGrime * ((g - 0.5) * 0.24 + (g2 - 0.5) * 0.22); }')
+        .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * uEK * uTint, vEmis > 1.5 ? uNight : vEmis);\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => 'lastcut' + (grime > 0 ? 'g' : '') + (view ? 'v' : '');
+  }
+  function skyMaterial(map) {
+    const T = X.THREE;
+    return new T.ShaderMaterial({
+      uniforms:{map:{value:map}, sunDir:{value:new T.Vector3()}, sunCol:{value:new T.Color()}, skyTop:{value:new T.Color()}, skyHor:{value:new T.Color()}, cloudCol:{value:new T.Color()}},
+      vertexShader:'varying vec3 vW;varying vec2 vUv;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+      fragmentShader:`uniform sampler2D map;uniform vec3 sunDir,sunCol,skyTop,skyHor,cloudCol;varying vec3 vW;varying vec2 vUv;
+void main(){vec3 d=normalize(vW-cameraPosition);float h=clamp(d.y,-0.2,1.0);vec3 s=mix(skyHor,skyTop,pow(max(h,0.0),0.5));
+float sd=max(dot(d,sunDir),0.0);s+=sunCol*(pow(sd,1400.0)*8.0+pow(sd,14.0)*0.25);
+s=mix(s,cloudCol*(0.92+0.2*sd),texture2D(map,vUv).r*0.85*smoothstep(-0.02,0.12,h));gl_FragColor=vec4(s,1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+      side:T.DoubleSide, depthWrite:false, fog:false
+    });
+  }
+  function materialFor(name) {
+    if (mats[name]) return mats[name];
+    const T = X.THREE, t = TEX[name], map = textureOf(t);
+    let m;
+    if (name === 'sky') { map.colorSpace = T.NoColorSpace; m = skyMat = skyMaterial(map); }
+    else if (t.mode === 1) m = new T.MeshBasicMaterial({map, vertexColors:true, transparent:true, depthWrite:false, side:T.DoubleSide});
+    else if (t.mode === 2) { m = new T.MeshBasicMaterial({map, vertexColors:true, transparent:true, depthWrite:false, blending:T.AdditiveBlending, fog:false, side:T.DoubleSide}); m.userData.add = t.add; }
+    else {
+      const p = PBR[name];
+      m = new T.MeshStandardMaterial({map, vertexColors:true, roughness:clamp(0.95 - (t.spec || 0) * 0.95, 0.08, 0.95), metalness:name === 'metal' ? 0.55 : 0, side:T.DoubleSide});
+      if (p) {
+        const s = pbrSet(p); m.normalMap = s.nor; m.roughnessMap = s.rough; m.roughness = 1;
+        if (!p.keepMap) {
+          m.map = s.diff; const want = averageColor(t.src);
+          s.image.then(img => { const have = averageColor(img); m.color.setRGB(...want.map((v, i) => clamp(v / Math.max(have[i], 1e-3), 0.4, 3))); });
+        }
+      }
+      else if (t.bump) { m.bumpMap = map; m.bumpScale = 1.5; }
+      patch(m, (t.grime || 0) * (p ? 0.5 : 1), !!t.view);
     }
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
-    GPU.home = upload(meshes.home); GPU.street = upload(meshes.street);
+    return mats[name] = m;
+  }
+  // One three.js mesh per material, straight from the builder's interleaved vertex lists.
+  function meshFrom(groups) {
+    const T = X.THREE, g = new T.Group();
+    for (const [name, v] of Object.entries(groups)) {
+      if (!v.length) continue;
+      const t = TEX[name], alpha = t.mode !== 0, n = v.length / 12;
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * (alpha ? 4 : 3)), em = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const o = i * 12;
+        pos[i * 3] = v[o]; pos[i * 3 + 1] = v[o + 1]; pos[i * 3 + 2] = v[o + 2];
+        nor[i * 3] = v[o + 3]; nor[i * 3 + 1] = v[o + 4]; nor[i * 3 + 2] = v[o + 5];
+        uv[i * 2] = v[o + 6]; uv[i * 2 + 1] = v[o + 7];
+        const c = alpha ? 4 : 3;
+        col[i * c] = lin(v[o + 8]); col[i * c + 1] = lin(v[o + 9]); col[i * c + 2] = lin(v[o + 10]);
+        if (alpha) col[i * 4 + 3] = v[o + 11]; em[i] = v[o + 11];
+      }
+      for (let i = 0; i + 2 < n; i += 3) {
+        const a = i * 3, b = a + 3, c = a + 6;
+        const e1 = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]], e2 = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
+        const g = cross(e1, e2), sn = [nor[a] + nor[b] + nor[c], nor[a + 1] + nor[b + 1] + nor[c + 1], nor[a + 2] + nor[b + 2] + nor[c + 2]];
+        if (g[0] * sn[0] + g[1] * sn[1] + g[2] * sn[2] >= 0) continue;
+        const cs = alpha ? 4 : 3;
+        for (const [arr, k] of [[pos, 3], [nor, 3], [uv, 2], [col, cs], [em, 1]]) for (let j = 0; j < k; j++) { const x = (i + 1) * k + j, y = (i + 2) * k + j, tmp = arr[x]; arr[x] = arr[y]; arr[y] = tmp; }
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
+      geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); geo.setAttribute('color', new T.BufferAttribute(col, alpha ? 4 : 3));
+      geo.setAttribute('emis', new T.BufferAttribute(em, 1));
+      const mesh = new T.Mesh(geo, materialFor(name));
+      if (name === 'sky') { mesh.frustumCulled = false; mesh.renderOrder = -10; }
+      else if (!alpha) { mesh.receiveShadow = true; mesh.castShadow = !t.noShadow; }
+      else mesh.renderOrder = t.mode;
+      g.add(mesh);
+    }
+    return g;
+  }
+  function setupScene() {
+    const T = X.THREE;
+    renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+    U3.tint.value = new T.Color(1, 1, 1); U3.white.value = new T.Color(1, 1, 1);
+    scene = new T.Scene(); scene.fog = new T.Fog(0xffffff, 30, 130);
+    camera = new T.PerspectiveCamera(50, 16 / 9, 0.04, 260);
+    root = new T.Group(); root.scale.x = -1; scene.add(root);
+    for (const p of ['home', 'street']) { places[p] = meshFrom(meshes[p].groups); root.add(places[p]); }
+    sun = new T.DirectionalLight(0xffffff, 3); sun.castShadow = true;
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.025; sun.shadow.camera.near = 1; sun.shadow.camera.far = 140;
+    root.add(sun, sun.target);
+    hemi = new T.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi);
+    for (let i = 0; i < 4; i++) { const l = new T.PointLight(0xffffff, 0, 14, 2); root.add(l); lamps.push(l); }
+    // People start as the simple figures and switch to the realistic avatars once those load.
     const ppl = [
       {id:'neighbor1', x:-3.85, z:3.95, mesh:person({hair:'#5c5653', top:'#6f8a5b', shirt:'#d9785a', pants:'#5a5550', pose:'mug', hairStyle:'curly', blush:true, s:0.95})},
       {id:'neighbor2', x:1.15, z:3.95, mesh:person({hair:'#1f1c1b', top:'#2f3a55', shirt:'#efe8da', pants:'#3b3a38', pose:'pockets', hairStyle:'fringe', s:1.07, skin:'#f2cdb0'})},
       {id:'neighbor3', x:6.15, z:3.95, mesh:person({hair:'#b9b4ab', top:'#c19651', shirt:'#5f6b47', pants:'#4f4a42', pose:'crossed', hairStyle:'short', s:1.0, skin:'#e2b08c'})},
       {id:'shop', x:8.5, z:3.9, mesh:person({hair:'#2b2724', top:'#f3f1ea', apron:'#2f6b4f', pants:'#3f3d3a', pose:'down', hairStyle:'cap', cap:'#c8463a', s:1.02, skin:'#ebbf99'})}
     ];
-    for (const p of ppl) dynamic.push({place:'street', id:p.id, x:p.x, y:0, z:p.z, yaw:PI, base:PI, gpu:upload(p.mesh), phase:rnd() * 6, person:true});
-    dynamic.push({place:'home', id:'phoneProp', x:-1.62, y:0.48, z:3.18, yaw:0.35, gpu:upload(phoneProp()), visible:() => !phone});
-    const mk = upload(marker());
+    const holder = mesh => { const g = new T.Group(); g.add(meshFrom(mesh.groups)); g.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = o.receiveShadow = true; }); root.add(g); return g; };
+    for (const p of ppl) dynamic.push({place:'street', id:p.id, x:p.x, y:0, z:p.z, yaw:PI, base:PI, obj:holder(p.mesh), phase:rnd() * 6, person:true});
+    dynamic.push({place:'home', id:'phoneProp', x:-1.62, y:0.48, z:3.18, yaw:0.35, obj:holder(phoneProp()), visible:() => !phone});
+    const mk = marker().groups.white, mkGeo = meshFrom({white:mk}).children[0].geometry;
     for (const [id, x, y, z] of [['neighbor1', -3.85, 2.0, 3.95], ['neighbor2', 1.15, 2.1, 3.95], ['neighbor3', 6.15, 2.05, 3.95], ['shop', 8.5, 2.0, 3.9], ['board', 1.1, 2.55, -3.25]]) {
-      dynamic.push({place:'street', id:'mark-' + id, target:id, x, y, z, yaw:0, gpu:mk, marker:true, visible:() => !!markers[id]});
+      const obj = new T.Mesh(mkGeo, new T.MeshBasicMaterial({color:0xffc53d, toneMapped:false, fog:false, transparent:true, opacity:0.85})); root.add(obj);
+      dynamic.push({place:'street', id:'mark-' + id, target:id, x, y, z, yaw:0, obj, marker:true, visible:() => !!markers[id]});
     }
+    loadSky(); loadPeople(); setupComposer(); applyTier(tier);
   }
-  function setupShadows() {
+  function loadSky() {
+    const T = X.THREE;
+    new X.HDRLoader().load('assets/materials/sky.hdr', tx => {
+      tx.mapping = T.EquirectangularReflectionMapping;
+      const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(tx).texture; tx.dispose(); pm.dispose();
+    }, undefined, err => console.warn('Sky lighting unavailable:', err));
+  }
+  function loadPeople() {
+    const T = X.THREE, loader = new X.GLTFLoader(), get = url => new Promise((ok, no) => loader.load(url, ok, undefined, no));
+    Promise.all([get('assets/people/f_idle_breathe_01.glb'), get('assets/people/m_idle_breathe_01.glb')]).then(([fa, ma]) => {
+      for (const g of [fa, ma]) for (const c of g.animations) c.tracks = c.tracks.filter(t => !t.name.startsWith('Bip01_Footsteps'));
+      for (const d of dynamic) {
+        if (!d.person) continue;
+        const [file, sex] = AVATARS[d.id];
+        get('assets/people/' + file + '.glb').then(g => {
+          const model = g.scene; model.scale.x = -1; // undo the world mirror so faces read the right way round
+          model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+          const mixer = new T.AnimationMixer(model), clip = (sex === 'f' ? fa : ma).animations[0];
+          if (clip) { const a = mixer.clipAction(clip); a.play(); a.time = d.phase % clip.duration; a.timeScale = 0.9 + rnd() * 0.2; }
+          mixers.push(mixer);
+          d.obj.clear(); d.obj.add(model); d.bob = 0; d.real = true;
+        }).catch(err => console.warn('Avatar unavailable:', file, err));
+      }
+    }).catch(err => console.warn('Avatar animations unavailable:', err));
+  }
+  function setupComposer() {
+    const T = X.THREE;
     try {
-      sprog = gl.createProgram(); gl.attachShader(sprog, compile(gl.VERTEX_SHADER, SVS)); gl.attachShader(sprog, compile(gl.FRAGMENT_SHADER, SFS));
-      gl.bindAttribLocation(sprog, 0, 'aP'); gl.linkProgram(sprog);
-      if (!gl.getProgramParameter(sprog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(sprog));
-      for (const k of ['xf', 'lvp', 'leafy']) SU[k] = gl.getUniformLocation(sprog, k);
-      shadowTex = gl.createTexture(); shadowDepth = gl.createRenderbuffer(); shadowFB = gl.createFramebuffer();
-      sizeShadows(tier === 'low' ? 1024 : 2048);
-    } catch (err) { console.warn('Sun shadows unavailable:', err); shadowFB = null; }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
-  function sizeShadows(size) {
-    SM = size; gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SM, SM, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, shadowDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SM, SM);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowDepth);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('shadow framebuffer incomplete');
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
-  // Render targets for post-processing; rebuilt when the canvas size changes.
-  function setupPost() {
-    try {
-      const mk = (fs) => { const pr = gl.createProgram(); gl.attachShader(pr, compile(gl.VERTEX_SHADER, PVS)); gl.attachShader(pr, compile(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(pr, 0, 'aP'); gl.linkProgram(pr);
-        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pr));
-        const u = {}; for (const k of ['src', 'px', 'dir', 'bloomT', 'bloomK', 'vig', 'warm']) u[k] = gl.getUniformLocation(pr, k); return {pr, u}; };
-      quad3 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad3); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      post = {bright:mk(BRIGHT_FS), blur:mk(BLUR_FS), compose:mk(COMPOSE_FS), w:0, h:0};
-    } catch (err) { console.warn('Post-processing unavailable:', err); post = null; }
-    gl.useProgram(prog);
-  }
-  function target(w, h, depth) {
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    let rb = null;
-    if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return {t, fb, rb, w, h, ok};
-  }
-  function sizePost(w, h) {
-    if (!post || (post.w === w && post.h === h)) return;
-    for (const k of ['scene', 'a', 'b']) { const r = post[k]; if (r) { gl.deleteTexture(r.t); gl.deleteFramebuffer(r.fb); if (r.rb) gl.deleteRenderbuffer(r.rb); } }
-    const bw = Math.max(1, Math.round(w / 4)), bh = Math.max(1, Math.round(h / 4));
-    post.scene = target(w, h, true); post.a = target(bw, bh); post.b = target(bw, bh); post.w = w; post.h = h;
-    if (!post.scene.ok || !post.a.ok || !post.b.ok) { console.warn('Post-processing targets incomplete'); post = null; }
-  }
-  function runPost(w, h, L) {
-    const draw = (p, out, src, setup) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null); gl.viewport(0, 0, out ? out.w : w, out ? out.h : h);
-      gl.useProgram(p.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(p.u.src, 0);
-      setup(p.u); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    for (const i of [1, 2, 3]) gl.disableVertexAttribArray(i);
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad3); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-    const {scene, a, b} = post;
-    draw(post.bright, a, scene, u => gl.uniform2f(u.px, 1 / scene.w, 1 / scene.h));
-    for (const s of [1, 2.2]) {
-      draw(post.blur, b, a, u => { gl.uniform2f(u.px, 1 / a.w, 1 / a.h); gl.uniform2f(u.dir, s, 0); });
-      draw(post.blur, a, b, u => { gl.uniform2f(u.px, 1 / b.w, 1 / b.h); gl.uniform2f(u.dir, 0, s); });
-    }
-    draw(post.compose, null, scene, u => {
-      gl.uniform2f(u.px, 1 / scene.w, 1 / scene.h); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, a.t); gl.uniform1i(u.bloomT, 1); gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1f(u.bloomK, 0.42 + 0.5 * env.night); gl.uniform1f(u.vig, place === 'home' ? 0.32 : 0.24); gl.uniform1f(u.warm, 1 + env.night);
-    });
-    for (const i of [1, 2, 3]) gl.enableVertexAttribArray(i);
-    gl.enable(gl.DEPTH_TEST); gl.useProgram(prog);
+      composer = new X.EffectComposer(renderer, new T.WebGLRenderTarget(1, 1, {type:T.HalfFloatType, samples:4}));
+      composer.addPass(new X.RenderPass(scene, camera));
+      bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.28, 0.5, 0.9); composer.addPass(bloom);
+      composer.addPass(new X.OutputPass());
+    } catch (err) { console.warn('Post-processing unavailable:', err); composer = null; }
   }
   function applyTier(next) {
     tier = next;
-    if (shadowFB) sizeShadows(tier === 'low' ? 1024 : 2048);
-    resize(); changed();
+    const s = tier === 'low' ? 1024 : 2048;
+    if (sun && sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    sizeKey = ''; if (ready) { resize(); changed(); }
   }
   function setQuality(q) {
     if (!['auto', 'high', 'low'].includes(q)) return quality;
@@ -1225,52 +1193,6 @@ gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);}`;
     perf.t += dt; if (perf.t < 3) return;
     perf.n++; perf.sum += dt;
     if (perf.n >= 90) { perf.done = true; if (perf.sum / perf.n > 0.042 && tier !== 'low') { applyTier('low'); console.info('Graphics quality lowered for this device'); } }
-  }
-  // Orthographic light camera over the area that matters right now; snapped to whole texels so shadows do not shimmer.
-  function lightMatrix(sunDir) {
-    const f = scaleC(sunDir, -1), up = Math.abs(f[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0];
-    const r = norm3(cross(up, f)), u = cross(f, r);
-    const home = place === 'home', hw = home ? 7.4 : 22, dh = home ? 14 : 60;
-    const c = home ? [0, 1.5, 2] : [px + Math.sin(yaw) * 12, 0, pz + Math.cos(yaw) * 12];
-    const texel = 2 * hw / SM, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    const cr = Math.round(dot(c, r) / texel) * texel, cu = Math.round(dot(c, u) / texel) * texel;
-    return {texel, m:[r[0] / hw, u[0] / hw, f[0] / dh, 0, r[1] / hw, u[1] / hw, f[1] / dh, 0, r[2] / hw, u[2] / hw, f[2] / dh, 0, -cr / hw, -cu / hw, -dot(c, f) / dh, 1], depth:2 * dh};
-  }
-  function renderShadows(L, objs) {
-    if (!shadowFB) return null;
-    const lm = lightMatrix(L.sunDir);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SM, SM);
-    gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(sprog); gl.uniformMatrix4fv(SU.lvp, false, lm.m);
-    for (const i of [1, 2, 3]) gl.disableVertexAttribArray(i);
-    const draw = list => { for (const d of list) {
-      const t = TEX[d.mat]; if (d.mode !== 0 || t.noShadow) continue;
-      gl.uniform1f(SU.leafy, t.leafy ? 1 : 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, d.buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 48, 0); gl.drawArrays(gl.TRIANGLES, 0, d.count);
-    } };
-    gl.uniform4f(SU.xf, 0, 0, 0, 0); draw(GPU[place]);
-    for (const d of objs) { if (d.marker) continue; gl.uniform4f(SU.xf, d.x, d.y + (d.bob || 0), d.z, d.yaw); draw(d.gpu); }
-    for (const i of [1, 2, 3]) gl.enableVertexAttribArray(i);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(prog);
-    return lm;
-  }
-  function drawList(list, mode, color) {
-    for (const d of list) {
-      if (d.mode !== mode) continue;
-      const t = TEX[d.mat];
-      gl.bindTexture(gl.TEXTURE_2D, t.gl);
-      gl.uniform1f(U.spec, t.spec || 0); gl.uniform1f(U.mode, t.mode); gl.uniform1f(U.grime, t.grime || 0); gl.uniform1f(U.bump, t.bump || 0);
-      gl.uniform3fv(U.eTint, t.view ? env.viewTint : [1, 1, 1]);
-      if (t.mode === 2) gl.uniform1f(U.addK, t.add === 'sun' ? env.sunK : env.night);
-      gl.bindBuffer(gl.ARRAY_BUFFER, d.buf);
-      gl.vertexAttribPointer(A.aP, 3, gl.FLOAT, false, 48, 0);
-      gl.vertexAttribPointer(A.aN, 3, gl.FLOAT, false, 48, 12);
-      gl.vertexAttribPointer(A.aU, 2, gl.FLOAT, false, 48, 24);
-      if (color) { gl.disableVertexAttribArray(A.aC); gl.vertexAttrib4f(A.aC, color[0], color[1], color[2], color[3]); }
-      else gl.vertexAttribPointer(A.aC, 4, gl.FLOAT, false, 48, 32);
-      gl.drawArrays(gl.TRIANGLES, 0, d.count);
-      if (color) gl.enableVertexAttribArray(A.aC);
-    }
   }
   const env = {night:0, sunK:1};
   let timeTarget = 0, timeNow = 0, markers = {};
@@ -1300,55 +1222,71 @@ gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);}`;
     o.skyTop = skyTop; o.skyHor = skyHor; o.cloudCol = mixc([1, 1, 1], [1, 0.78, 0.7], dusk);
     o.lights = lights; return o;
   }
+  const tmpC = [];
+  function applyLighting(L) {
+    const T = X.THREE, c = i => tmpC[i] || (tmpC[i] = new T.Color());
+    const peak = v => Math.max(v[0], v[1], v[2], 1e-4);
+    const sp = peak(L.sunCol); setLin(sun.color, L.sunCol.map(v => v / sp)); sun.intensity = sp * PI * 0.62;
+    const home = place === 'home', hw = home ? 7.4 : 22;
+    const cx = home ? 0 : px + Math.sin(yaw) * 12, cz = home ? 2 : pz + Math.cos(yaw) * 12;
+    sun.target.position.set(cx, home ? 1.5 : 0, cz); sun.position.set(cx + L.sunDir[0] * 60, (home ? 1.5 : 0) + L.sunDir[1] * 60, cz + L.sunDir[2] * 60);
+    const sc = sun.shadow.camera;
+    if (sc.right !== hw) { sc.left = -hw; sc.right = hw; sc.top = hw; sc.bottom = -hw; sc.updateProjectionMatrix(); }
+    sun.shadow.normalBias = home ? 0.015 : 0.03;
+    setLin(hemi.color, L.skyAmb); setLin(hemi.groundColor, L.gndAmb); hemi.intensity = PI * (home ? 0.42 : 0.5) * (1 - 0.55 * env.night);
+    scene.environmentIntensity = (home ? 0.18 : 0.55) * (1 - 0.75 * env.night);
+    for (let i = 0; i < 4; i++) {
+      const l = L.lights[i], lamp = lamps[i];
+      if (!l) { lamp.intensity = 0; continue; }
+      const p = peak(l[1]); lamp.position.set(l[0][0], l[0][1], l[0][2]); setLin(lamp.color, l[1].map(v => v / p)); lamp.intensity = p * 14;
+    }
+    setLin(scene.fog.color, L.fogCol); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1];
+    renderer.toneMappingExposure = L.exposure * 1.05;
+    U3.night.value = env.night; setLin(U3.tint.value, env.viewTint);
+    if (skyMat) {
+      const u = skyMat.uniforms;
+      u.sunDir.value.set(-L.sunDir[0], L.sunDir[1], L.sunDir[2]);
+      const sk = 1.25 * (1 - 0.6 * env.night); setLin(u.sunCol.value, L.sunCol, 0.8); setLin(u.skyTop.value, L.skyTop, sk); setLin(u.skyHor.value, L.skyHor, sk); setLin(u.cloudCol.value, L.cloudCol, sk * 1.05);
+    }
+    for (const m of Object.values(mats)) if (m.userData.add) m.opacity = m.userData.add === 'sun' ? env.sunK : env.night;
+    if (bloom) bloom.strength = 0.22 + 0.45 * env.night;
+  }
   function render() {
     if (!ready || fallback) return;
     const w = canvas.width, h = canvas.height, L = lighting();
-    const objs = dynamic.filter(d => d.place === place && (!d.visible || d.visible()));
-    const lm = renderShadows(L, objs);
-    if (tier === 'high' && post) sizePost(w, h);
-    const fx = tier === 'high' && post;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fx ? post.scene.fb : null);
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(L.skyHor[0], L.skyHor[1], L.skyHor[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const F = [sy * cp, -sp, cy * cp], R = [cy, 0, -sy], Up = cross(F, R), f = focal();
-    gl.uniform3f(U.eye, px, cameraHeight(), pz); gl.uniform3fv(U.cR, R); gl.uniform3fv(U.cU, Up); gl.uniform3fv(U.cF, F);
-    gl.uniform2f(U.scale, 2 * f / w, 2 * f / h); gl.uniform2f(U.clip, 0.04, 260);
-    for (const k of ['sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol', 'bounce']) gl.uniform3fv(U[k], L[k]);
-    gl.uniform2fv(U.fog, L.fog); gl.uniform4fv(U.room, L.room); gl.uniform1f(U.roomH, L.roomH); gl.uniform1f(U.exposure, L.exposure);
-    gl.uniform1f(U.night, env.night);
-    const lp = [], lc = [];
-    for (let i = 0; i < 4; i++) { const l = L.lights[i] || [[0, -100, 0], [0, 0, 0]]; lp.push(...l[0]); lc.push(...l[1]); }
-    gl.uniform3fv(U.lp, lp); gl.uniform3fv(U.lc, lc);
-    gl.uniform1f(U.useShadow, lm ? 1 : 0); gl.uniform1f(U.envK, L.envK);
-    if (lm) {
-      gl.uniformMatrix4fv(U.lvp, false, lm.m); gl.uniform1f(U.nOff, lm.texel * 1.6); gl.uniform1f(U.sBias, 0.012 / lm.depth);
-      gl.uniform2f(U.smSize, SM, 1 / SM); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(U.smap, 1);
-    } else { gl.uniformMatrix4fv(U.lvp, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); gl.uniform1f(U.nOff, 0); }
-    gl.activeTexture(gl.TEXTURE0); gl.uniform1i(U.tex, 0);
-    const pass = (mode) => {
-      gl.uniform4f(U.xf, 0, 0, 0, 0); drawList(GPU[place], mode);
-      for (const d of objs) {
-        gl.uniform4f(U.xf, d.x, d.y + (d.bob || 0), d.z, d.yaw);
-        const col = d.marker ? (markers[d.target] === 'red' ? [0.95, 0.35, 0.28, 0.7] : [1, 0.78, 0.25, 0.7]) : null;
-        drawList(d.gpu, mode, col);
-      }
-    };
-    gl.disable(gl.BLEND); gl.depthMask(true); pass(0);
-    gl.enable(gl.BLEND); gl.depthMask(false);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); pass(1);
-    gl.blendFunc(gl.ONE, gl.ONE); pass(2);
-    gl.depthMask(true); gl.disable(gl.BLEND);
-    if (fx) runPost(w, h, L);
+    for (const p in places) places[p].visible = p === place;
+    for (const d of dynamic) {
+      const on = d.place === place && (!d.visible || d.visible()); d.obj.visible = on;
+      if (!on) continue;
+      d.obj.position.set(d.x, d.y + (d.real ? 0 : d.bob || 0), d.z); d.obj.rotation.y = d.yaw;
+      if (d.marker) d.obj.material.color.setHex(markers[d.target] === 'red' ? 0xf2593f : 0xffc53d);
+    }
+    applyLighting(L);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw), eyeY = cameraHeight(), f = focal();
+    camera.position.set(-px, eyeY, pz); camera.lookAt(-(px + sy * cp), eyeY - sp, pz + cy * cp);
+    const fov = 2 * Math.atan(h / (2 * f)) * 180 / PI;
+    if (camera.fov !== fov || camera.aspect !== w / h) { camera.fov = fov; camera.aspect = w / h; camera.updateProjectionMatrix(); }
+    if (tier === 'high' && composer) composer.render(); else renderer.render(scene, camera);
+  }
+  function resize() {
+    const cw = Math.max(1, canvas.clientWidth || 640), ch = Math.max(1, canvas.clientHeight || 360);
+    const low = tier === 'low', budget = low ? (TOUCH ? 0.75e6 : 1.4e6) : (TOUCH ? 1.7e6 : 2.6e6);
+    let dpr = Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2);
+    if (cw * ch * dpr * dpr > budget) dpr = Math.sqrt(budget / (cw * ch));
+    const key = cw + 'x' + ch + '@' + dpr.toFixed(3);
+    if (key === sizeKey) return; sizeKey = key;
+    if (renderer) {
+      renderer.setPixelRatio(dpr); renderer.setSize(cw, ch, false);
+      if (composer) { composer.setPixelRatio(dpr); composer.setSize(cw, ch); }
+    } else if (fallback) { canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); drawFallback(); }
   }
   function drawFallback() {
     const c = canvas.getContext('2d'); if (!c) return;
     const g = c.createLinearGradient(0, 0, 0, canvas.height); g.addColorStop(0, '#cfe3ee'); g.addColorStop(1, '#efe6d6');
     c.fillStyle = g; c.fillRect(0, 0, canvas.width, canvas.height);
     c.fillStyle = '#3d4a44'; c.font = '600 16px ' + FONT; c.textAlign = 'center';
-    c.fillText('当前浏览器不支持 WebGL，场景无法显示。手机内的玩法仍可正常进行。', canvas.width / 2, canvas.height / 2);
+    c.fillText('当前浏览器不支持 WebGL2，场景无法显示。手机内的玩法仍可正常进行。', canvas.width / 2, canvas.height / 2);
   }
-
   // ---------------------------------------------------------------- world state and movement
   let place = 'home', phone = true, px = -0.5, pz = 0.16, yaw = -0.06, pitch = 0.056, lookMode = 'off', lockAttempt = 0, hoverLast = null, suppressClickUntil = 0, wantsLook = false;
   let travel = [], autoGoal = null, nextGoal = null, walk = false, lastState = '', events = {}, raf = 0, lastFrame = 0, clock = 0, step = 0, activePointer = null;
@@ -1628,28 +1566,20 @@ gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);}`;
     if (walk) step += dt * (running ? 13 : 9);
     changed();
   }
-  function resize() {
-    const cw = Math.max(1, canvas.clientWidth || 640), ch = Math.max(1, canvas.clientHeight || 360);
-    const low = tier === 'low', budget = low ? (TOUCH ? 0.75e6 : 1.4e6) : (TOUCH ? 1.7e6 : 2.6e6);
-    let dpr = Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2);
-    if (cw * ch * dpr * dpr > budget) dpr = Math.sqrt(budget / (cw * ch));
-    const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; if (fallback) drawFallback(); }
-  }
   function loop(ms) {
     raf = requestAnimationFrame(loop);
     if (document.hidden) { lastFrame = 0; return; }
     const dt = lastFrame ? Math.min((ms - lastFrame) / 1000, 0.09) : 0; lastFrame = ms; clock += dt;
-    watchPerf(dt); resize(); advance(dt); render();
+    watchPerf(dt); resize(); advance(dt); if (place === 'street') for (const m of mixers) m.update(dt); render();
   }
   function init(callbacks = {}) {
     cancelAnimationFrame(raf); for (const fn of handlers.splice(0)) fn(); events = callbacks; canvas = document.getElementById('world');
     if (!canvas) return false; canvas.tabIndex = 0; canvas.style.touchAction = 'none'; canvas.style.imageRendering = 'auto';
     if (!ready && !fallback) {
       try {
-        gl = canvas.getContext('webgl', {alpha:false, antialias:true, depth:true, stencil:false, powerPreference:'high-performance'}) || canvas.getContext('experimental-webgl');
-        if (!gl) throw Error('no webgl');
-        paintTextures(); buildHome(); buildStreet(); setupGL(); ready = true;
+        X = window.LastCut3D; if (!X) throw Error('three.js did not load');
+        renderer = new X.THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+        paintTextures(); buildHome(); buildStreet(); setupScene(); ready = true;
       } catch (err) { console.warn('World renderer unavailable:', err); fallback = true; }
     }
     stop(); place = 'home'; phone = true; px = -0.5; pz = 0.16; yaw = -0.06; pitch = 0.08; lookMode = 'off'; wantsLook = false; lastState = ''; lastFrame = 0;

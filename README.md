@@ -23,7 +23,7 @@ cd dist
 python -m http.server 8765
 ```
 
-然后在浏览器访问 <http://127.0.0.1:8765/>。
+然后在浏览器访问 <http://127.0.0.1:8765/>。网页版需要支持 WebGL2 的浏览器（近几年的 Chrome、Edge、Firefox，以及 iOS 16.4 及以上的 Safari）。
 
 ## 怎么玩
 
@@ -99,15 +99,17 @@ npm run build
 dist/                 游戏本体（静态网页）
   index.html          页面结构
   engine.js           游戏规则：进度、抽奖、邻居、商店、升级、任务、存档
-  world.js            WebGL 3D 场景：出租屋、梧桐里街道、人物、移动与视角
+  three-boot.js       载入 three.js 及其附加模块
+  world.js            3D 场景：出租屋、梧桐里街道、人物、移动与视角（three.js 渲染）
   ui.js               界面：手机、对话框、任务栏、新手教程、设置
   game.css            样式
   gain-fx.js/.css     进度上涨时的动画效果
-  assets/             插画与图标
+  assets/             插画与图标；people/ 写实人物，materials/ 照片材质与天空
+  vendor/three/       three.js r187
 desktop/              Windows 桌面版（Electron）
   main.js             窗口、全屏设置的保存
   preload.js          给页面使用的桌面功能接口
   scripts/            打包前复制游戏文件、生成图标
 ```
 
-3D 场景没有使用任何游戏引擎或第三方库。渲染器、几何体和贴图都在 `world.js` 里用代码生成。
+3D 场景用 [three.js](https://threejs.org) 渲染：物理材质、太阳阴影、泛光和基于天空图的环境光。房间和街道的几何体仍由 `world.js` 用代码生成。地板、墙面、路面、砖墙等换成了 [Poly Haven](https://polyhaven.com) 的照片材质（CC0），街坊是 [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) 的写实人物（MIT），带呼吸待机动作。素材来源与许可证见 `dist/assets/CREDITS.md`。
