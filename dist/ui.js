@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id);
+  const TOUCH=document.documentElement.classList.contains('touch'),IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
   const illustrations=new Set(['campaign','aunt','chen','zhou']);
   const svgs=new Set(['boss']);
@@ -263,7 +264,7 @@
     if(world.phone){
       World.setPhone(false);
       $('world').focus({preventScroll:true});
-      if(event?.pointerType!=='touch'&&event?.pointerType!=='pen')World.startMouseLook();
+      if(!TOUCH&&event?.pointerType!=='touch'&&event?.pointerType!=='pen')World.startMouseLook();
     }
     else if(world.nearby==='phone'){World.setPhone(true);}
     else {World.moveTo('phone');toast(world.place==='street'?'正在回家拿手机。':'正在走向茶几。');}
@@ -329,6 +330,19 @@
   $('appback').onclick=()=>navigate('home');document.querySelector('.dock').onclick=e=>{const b=e.target.closest('button');if(b&&world.phone)navigate(b.dataset.page);};
   $('destinations').onclick=e=>{const b=e.target.closest('[data-walk]');if(b)World.moveTo(b.dataset.walk);};
   $('phoneToggle').onclick=toggle;
+  if(TOUCH){
+    const pad=$('stick'),knob=pad.firstElementChild;let id=null,cx=0,cy=0,R=1;
+    const move=e=>{let dx=(e.clientX-cx)/R,dy=(e.clientY-cy)/R;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}
+      knob.style.transform='translate('+(dx*R*0.62)+'px,'+(dy*R*0.62)+'px)';pad.classList.toggle('run',m>0.92);World.setStick(dx,-dy);};
+    const end=e=>{if(e.pointerId!==id)return;id=null;knob.style.transform='';pad.classList.remove('on','run');World.setStick(0,0);};
+    pad.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;try{pad.setPointerCapture(e.pointerId);}catch{}const r=pad.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;R=r.width/2;pad.classList.add('on');move(e);e.preventDefault();});
+    pad.addEventListener('pointermove',e=>{if(e.pointerId===id)move(e);});
+    pad.addEventListener('pointerup',end);pad.addEventListener('pointercancel',end);pad.addEventListener('lostpointercapture',end);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden&&id!==null)end({pointerId:id});});
+    // Block page pinch-zoom and the iOS double-tap zoom over the game.
+    document.addEventListener('gesturestart',e=>e.preventDefault());
+    let lastTouch=0;document.addEventListener('touchend',e=>{const now=Date.now();if(now-lastTouch<320&&!e.target.closest('input,textarea'))e.preventDefault();lastTouch=now;},{passive:false});
+  }
   $('interact').onclick=()=>World.interact();
   $('lookToggle').onclick=()=>{
     if(World.getState().lookMode==='off')World.startMouseLook();
@@ -347,7 +361,7 @@
   });
   $('close').onclick=()=>$('modal').close();$('modalBody').addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))$('modal').close();});
   $('rest').onclick=restModal;
-  function guideModal(){openModal('玩法指南','<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到约 36%，之后单抽大约推进 5% 到 10%，越接近 100% 越慢。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动。放下手机即可用鼠标连续转身、抬头或低头。若预览窗口无法锁住鼠标，把光标停在场景边缘内侧会缓慢转动，移回中间或移出画面即停止。Esc 释放鼠标。右上角齿轮可以调整鼠标灵敏度。按住 Shift 奔跑，锁定鼠标时按住 Shift 点击地面可自动跑过去，触屏可拖动环顾。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。每天首访后，即使对方已帮忙或拒绝，仍可带一份曲奇回访一次。送出前会显示成功率，约好用曲奇换助力的邻居一定会兑现。</p><p class="modalcopy"><strong>增量成长</strong>，手机里的「成长」页可以用钱包购买永久升级：更多抽奖次数、更快恢复、更高回应率与返现、便利店入股分红等，开新一轮也会保留。出门右手边的邻里便利店可以跑腿赚钱，路边公告栏每天贴出 3 项任务。人物头顶的金色标记表示可以去找对方，红色表示有约定或奖励待领。时间会随你的行动从早晨走向傍晚，回家上床即可休息到第二天。</p><p class="modalcopy">画面左上角的任务栏会实时显示红包进度和今日任务。进度自动保存。回家拿起手机后，即可领取达标的虚拟红包。</p><div class="dialog-actions"><button class="softbtn" id="guideTutorial">重新观看新手教程</button><button class="inkbtn" data-dismiss>知道了</button></div>');$('guideTutorial').onclick=()=>{$('modal').close();startTutorial();};}
+  function guideModal(){openModal('玩法指南',(TOUCH?'<p class="modalcopy"><strong>触屏操作</strong>：左下角摇杆走动，推到底奔跑；滑动画面环顾；点地面自动走过去；靠近门或人时点黄色互动按钮。</p>':'')+'<p class="modalcopy"><strong>在手机上</strong>，点「幸运抽奖」转盘或翻牌。开局三抽合计可推进到约 36%，之后单抽大约推进 5% 到 10%，越接近 100% 越慢。群聊与邀新都有可能落空，落空后隔天可再试。群聊每次最多增加 3 个百分点。</p><p class="modalcopy"><strong>在现实里</strong>，按 Q 放下手机，用 WASD 走动。放下手机即可用鼠标连续转身、抬头或低头。若预览窗口无法锁住鼠标，把光标停在场景边缘内侧会缓慢转动，移回中间或移出画面即停止。Esc 释放鼠标。右上角齿轮可以调整鼠标灵敏度。按住 Shift 奔跑，锁定鼠标时按住 Shift 点击地面可自动跑过去，触屏可拖动环顾。面朝近处的门按 E 互动，也可点击门口自动走过去。敲门后可以直接开口、先聊天或送曲奇伴手礼。王阿姨是熟人，她帮忙后还会给其他邻居打招呼，当天再去更容易说上话。</p><p class="modalcopy"><strong>购物返现</strong>，用初始的 200 元游戏余额买日用品，每单返现 2 至 3 元。进入背包使用赠品。每天首访后，即使对方已帮忙或拒绝，仍可带一份曲奇回访一次。送出前会显示成功率，约好用曲奇换助力的邻居一定会兑现。</p><p class="modalcopy"><strong>增量成长</strong>，手机里的「成长」页可以用钱包购买永久升级：更多抽奖次数、更快恢复、更高回应率与返现、便利店入股分红等，开新一轮也会保留。出门右手边的邻里便利店可以跑腿赚钱，路边公告栏每天贴出 3 项任务。人物头顶的金色标记表示可以去找对方，红色表示有约定或奖励待领。时间会随你的行动从早晨走向傍晚，回家上床即可休息到第二天。</p><p class="modalcopy">画面左上角的任务栏会实时显示红包进度和今日任务。进度自动保存。回家拿起手机后，即可领取达标的虚拟红包。</p><div class="dialog-actions"><button class="softbtn" id="guideTutorial">重新观看新手教程</button><button class="inkbtn" data-dismiss>知道了</button></div>');$('guideTutorial').onclick=()=>{$('modal').close();startTutorial();};}
   $('guide').onclick=guideModal;
   $('allLogs').onclick=()=>openModal('行动记录',logHtml(state.log));$('logNav').onclick=$('allLogs').onclick;$('fieldNav').onclick=()=>document.querySelector('main').scrollIntoView({block:'start'});
   const SENS_KEY='last-cut.sensitivity';
@@ -356,8 +370,9 @@
   function settingsModal(){
     const k=World.getSensitivity();
     const quit=window.desktop?'<button class="softbtn quitbtn" id="quitGame"><svg><use href="#power"/></svg>退出游戏</button>':'';
-    openModal('游戏设置','<div class="setting"><span class="settinghead"><b>游戏画面</b></span><div class="segmented" role="group" aria-label="游戏画面"><button data-display="window">窗口化</button><button data-display="full">全屏</button></div><small class="settingnote">也可以按 F11 切换。'+(window.desktop?'选择会在下次启动时保留。':'')+'</small></div><label class="setting" for="sens"><span class="settinghead"><b>鼠标灵敏度</b><output id="sensValue">'+k.toFixed(1)+'×</output></span><input id="sens" type="range" min="0.2" max="3" step="0.1" value="'+k+'"><span class="settingscale"><small>0.2× 慢</small><small>快 3.0×</small></span></label><p class="visitnote">默认 1.0×。影响鼠标环顾、边缘转动和触屏拖动视角的速度，自动保存。</p><div class="setting settingrow"><b>新手教程</b><button class="softbtn" id="replayTutorial">重新观看</button></div><div class="dialog-actions">'+quit+'<button class="softbtn" id="sensReset">恢复默认</button><button class="inkbtn" data-dismiss>完成</button></div>');
-    markDisplay();
+    openModal('游戏设置','<div class="setting"><span class="settinghead"><b>游戏画面</b></span><div class="segmented" role="group" aria-label="游戏画面"><button data-display="window">窗口化</button><button data-display="full">全屏</button></div><small class="settingnote">'+(TOUCH?(IOS?'iPhone 请用 Safari「分享 → 添加到主屏幕」，从桌面图标打开即为全屏。':'也可以在浏览器菜单里选「添加到主屏幕」，从桌面图标打开即为全屏。'):'也可以按 F11 切换。'+(window.desktop?'选择会在下次启动时保留。':''))+'</small></div><div class="setting"><span class="settinghead"><b>画质</b></span><div class="segmented three" role="group" aria-label="画质"><button data-quality="auto">自动</button><button data-quality="high">精美</button><button data-quality="low">流畅</button></div><small class="settingnote" id="qualityNote"></small></div><label class="setting" for="sens"><span class="settinghead"><b>'+(TOUCH?'视角灵敏度':'鼠标灵敏度')+'</b><output id="sensValue">'+k.toFixed(1)+'×</output></span><input id="sens" type="range" min="0.2" max="3" step="0.1" value="'+k+'"><span class="settingscale"><small>0.2× 慢</small><small>快 3.0×</small></span></label><p class="visitnote">默认 1.0×。影响鼠标环顾、边缘转动和触屏拖动视角的速度，自动保存。</p><div class="setting settingrow"><b>新手教程</b><button class="softbtn" id="replayTutorial">重新观看</button></div><div class="dialog-actions">'+quit+'<button class="softbtn" id="sensReset">恢复默认</button><button class="inkbtn" data-dismiss>完成</button></div>');
+    markDisplay();markQuality();
+    for(const b of $('modalBody').querySelectorAll('[data-quality]'))b.onclick=()=>{World.setQuality(b.dataset.quality);markQuality();};
     for(const b of $('modalBody').querySelectorAll('[data-display]'))b.onclick=()=>setDisplay(b.dataset.display==='full');
     $('replayTutorial').onclick=()=>{$('modal').close();startTutorial();};
     if($('quitGame'))$('quitGame').onclick=()=>window.desktop.quit();
@@ -366,19 +381,24 @@
     $('sensReset').onclick=()=>{input.value='1';input.oninput();};
   }
   $('settings').onclick=$('hudSettings').onclick=settingsModal;
+  function markQuality(){
+    const q=World.getQuality();
+    for(const b of document.querySelectorAll('[data-quality]')){const on=b.dataset.quality===q.quality;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));}
+    const note=$('qualityNote');if(note)note.textContent=q.quality==='auto'?'自动：先用精美画质，设备吃力时切到流畅。当前'+(q.tier==='low'?'流畅':'精美')+'。':q.quality==='high'?'光晕、抗锯齿和高清阴影全开。':'关闭后期效果、降低分辨率，更省电。';
+  }
   function isFull(){return window.desktop?window.desktop.isFullScreen():!!document.fullscreenElement;}
   function markDisplay(full=isFull()){for(const b of document.querySelectorAll('[data-display]')){const on=(b.dataset.display==='full')===full;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));}}
   async function setDisplay(full){
     if(window.desktop){window.desktop.setFullScreen(full);return;}
     try{if(full&&!document.fullscreenElement)await document.documentElement.requestFullscreen();else if(!full&&document.fullscreenElement)await document.exitFullscreen();}
-    catch{toast('浏览器没有允许全屏，可以按 F11。');}
+    catch{toast(TOUCH?(IOS?'iPhone 网页不能直接全屏：请用 Safari「分享 → 添加到主屏幕」。':'浏览器没有允许全屏，可以从菜单「添加到主屏幕」。'):'浏览器没有允许全屏，可以按 F11。');}
     markDisplay();
   }
   if(window.desktop)window.desktop.onFullScreen(full=>markDisplay(full));
   document.addEventListener('fullscreenchange',()=>markDisplay());
   $('hudRest').onclick=restModal;$('hudLog').onclick=()=>$('logNav').onclick();$('hudGuide').onclick=guideModal;
   $('questbarToggle').onclick=()=>setQuestbarOpen($('questbar').classList.contains('collapsed'));
-  try{if(localStorage.getItem(QUESTBAR_KEY)==='closed'||(localStorage.getItem(QUESTBAR_KEY)===null&&innerWidth<640))setQuestbarOpen(false);}catch{}
+  try{if(localStorage.getItem(QUESTBAR_KEY)==='closed'||(localStorage.getItem(QUESTBAR_KEY)===null&&(innerWidth<640||innerHeight<500)))setQuestbarOpen(false);}catch{}
   // First-run tutorial: a spotlight walks through the goal, the phone, moving around and the HUD.
   const TUTORIAL_KEY='last-cut.tutorial';
   const app=document.documentElement.classList.contains('app');
@@ -387,12 +407,14 @@
     {title:'主线：提现进度',target:'.progresscard',text:'进度从这里看。越接近 100% 涨得越慢，最后几步常常停在小数点后。达标后回到手机点「领取」。'},
     {title:'助力任务',target:'.tiles',text:'幸运抽奖有免费次数，会随时间恢复；转发和邀新可能落空，隔天再试；购物返现能拿到道具。'},
     {title:'手机底栏',target:'.dock',text:'「商城」买东西返现，「背包」使用道具，「成长」用钱包买永久升级，开新一轮也会保留。'},
-    {title:'放下手机，走出家门',target:'#phoneToggle',text:'按 <kbd>Q</kbd> 放下手机进入现实世界，再按一次（或走回茶几）拿起手机。街坊邻居的助力往往比手机更管用。'},
-    {title:'走动与奔跑',text:'<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走动，按住 <kbd>Shift</kbd> 奔跑，移动鼠标环顾四周（<kbd>Esc</kbd> 释放鼠标），面对门或人按 <kbd>E</kbd> 互动。也可以点画面下方「前往」里的地点，自动走过去。'},
+    TOUCH?{title:'放下手机，走出家门',target:'#phoneToggle',text:'点右下角「放下手机」进入现实世界，再点一次（或走回茶几）拿起手机。街坊邻居的助力往往比手机更管用。'}
+         :{title:'放下手机，走出家门',target:'#phoneToggle',text:'按 <kbd>Q</kbd> 放下手机进入现实世界，再按一次（或走回茶几）拿起手机。街坊邻居的助力往往比手机更管用。'},
+    TOUCH?{title:'走动与奔跑',text:'左下角摇杆走动，推到最边上就会奔跑；在画面上滑动手指环顾四周，点一下地面会自动走过去。靠近门或人时，右下角会出现黄色的互动按钮。也可以点下方的地点，自动走过去。'}
+         :{title:'走动与奔跑',text:'<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走动，按住 <kbd>Shift</kbd> 奔跑，移动鼠标环顾四周（<kbd>Esc</kbd> 释放鼠标），面对门或人按 <kbd>E</kbd> 互动。也可以点画面下方「前往」里的地点，自动走过去。'},
     {title:'任务栏',target:'#questbar',text:'这里实时显示主线进度和公告栏的今日任务。完成后去街边公告栏或手机首页领奖。点标题可以收起。'},
     {title:'邻居与小店',text:'人物头顶的金色标记表示可以去拜访，红色表示有约定或奖励待领。出门右手边是邻里便利店，可以跑腿赚钱、顺手买东西。'},
     {title:'过一天',target:app?'#hudRest':'#rest',text:'次数用完了就回家上床休息。新的一天会补满抽奖次数，邻居、跑腿和任务都会刷新。'},
-    {title:'设置',target:app?'#hudSettings':'#settings',text:'在这里调整鼠标灵敏度，切换全屏或窗口化，也可以随时重新观看本教程。'},
+    {title:'设置',target:app?'#hudSettings':'#settings',text:TOUCH?'在这里调整视角灵敏度和画质，也可以随时重新观看本教程。':'在这里调整鼠标灵敏度和画质，切换全屏或窗口化，也可以随时重新观看本教程。'},
     {title:'开始吧！',text:'行动记录会在画面上方出现一下再自动消失。祝你早日砍到最后一刀！'}
   ];
   let tutorialIndex=0;

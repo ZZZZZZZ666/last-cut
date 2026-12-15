@@ -336,6 +336,7 @@
     for (const k of ['sky', 'window', 'window2', 'glass', 'pane']) TEX[k].noShadow = true;
     for (const [k, v] of Object.entries({paving:1, asphalt:1, facade:0.8, brick:0.6, plaster:0.45, bark:0.5, wood:0.3, grain:0.25, fabric:0.2})) TEX[k].grime = v;
     TEX.streetwin.spec = 0.6; TEX.leaf.leafy = true;
+    for (const [k, v] of Object.entries({paving:0.018, asphalt:0.012, brick:0.022, facade:0.008, plaster:0.004, bark:0.03, wood:0.004, grain:0.003, fabric:0.006, plaid:0.004, rug:0.004, leaf:0.02})) TEX[k].bump = v;
   }
 
   // ---------------------------------------------------------------- geometry builder
@@ -973,13 +974,16 @@ vec3 n=vec3(aN.x*c+aN.z*s,aN.y,-aN.x*s+aN.z*c);
 vec3 d=p-eye;vec3 q=vec3(dot(d,cR),dot(d,cU),dot(d,cF));
 gl_Position=vec4(q.x*scale.x,q.y*scale.y,(q.z*(clip.y+clip.x)-2.0*clip.x*clip.y)/(clip.y-clip.x),q.z);
 vP=p;vN=n;vU=aU;vC=aC;vL=lvp*vec4(p+n*nOff,1.0);}`;
-  const FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+  const FS = `#ifdef BUMP
+#extension GL_OES_standard_derivatives : enable
+#endif
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
 uniform sampler2D tex,smap;uniform vec3 eye,sunDir,sunCol,skyAmb,gndAmb,fogCol,skyTop,skyHor,cloudCol;uniform vec2 fog,smSize;
-uniform vec3 eTint;uniform vec3 lp[4];uniform vec3 lc[4];uniform float spec,night,mode,addK,exposure,roomH,grime,useShadow,sBias,envK;uniform vec4 room;
+uniform vec3 eTint;uniform vec3 lp[4];uniform vec3 lc[4];uniform float spec,night,mode,addK,exposure,roomH,grime,useShadow,sBias,envK,bump;uniform vec4 room;uniform vec3 bounce;
 varying vec3 vP,vN;varying vec2 vU;varying vec4 vC;varying vec4 vL;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
 float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -995,6 +999,9 @@ if(q.x<=0.0||q.x>=1.0||q.y<=0.0||q.y>=1.0||q.z>=1.0)return 1.0;float z=q.z-sBias
 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=sBil(q.xy+vec2(float(i),float(j))*smSize.y,z);
 vec2 e=min(q.xy,1.0-q.xy);return mix(1.0,s/9.0,smoothstep(0.0,0.04,min(e.x,e.y)));}
 void main(){vec4 t=texture2D(tex,vU);vec3 base=t.rgb*vC.rgb;
+#ifdef BUMP
+vec3 dpx=dFdx(vP),dpy=dFdy(vP);float hgt=dot(t.rgb,vec3(0.3,0.59,0.11));float dhx=dFdx(hgt),dhy=dFdy(hgt);
+#endif
 if(mode>1.5){gl_FragColor=vec4(base*t.a*vC.a*addK,1.0);return;}
 if(mode>0.5){gl_FragColor=vec4(base,t.a*vC.a);return;}
 vec3 v=normalize(eye-vP);
@@ -1003,7 +1010,11 @@ float sd=max(dot(-v,sunDir),0.0);s+=sunCol*(pow(sd,1400.0)*5.0+pow(sd,14.0)*0.22
 s=mix(s,cloudCol*(0.92+0.2*sd),t.r*0.85*smoothstep(-0.02,0.12,h));gl_FragColor=vec4(s,1.0);return;}
 if(grime>0.0){float g=vnoise(vP*1.1)*0.55+vnoise(vP*4.3)*0.45,g2=vnoise(vP*0.21);base*=1.0+grime*((g-0.5)*0.24+(g2-0.5)*0.22);}
 vec3 n=normalize(vN);if(dot(n,v)<0.0)n=-n;
-float sh=shadowK();vec3 L=mix(gndAmb,skyAmb,n.y*0.5+0.5);float d=max(dot(n,sunDir),0.0)*sh;L+=sunCol*d;
+#ifdef BUMP
+if(bump>0.0){float k=bump*(1.0-smoothstep(7.0,22.0,length(vP-eye)));vec3 r1=cross(dpy,n),r2=cross(n,dpx);float det=dot(dpx,r1);
+vec3 gr=sign(det)*(dhx*r1+dhy*r2)*k;n=normalize(abs(det)*n-gr);}
+#endif
+float sh=shadowK();vec3 L=mix(gndAmb,skyAmb,n.y*0.5+0.5)+bounce*(0.65-0.45*n.y);float d=max(dot(n,sunDir),0.0)*sh;L+=sunCol*d;
 vec3 sp=sunCol*pow(max(dot(n,normalize(sunDir+v)),0.0),48.0)*spec*d;
 for(int i=0;i<4;i++){vec3 q=lp[i]-vP;float r=length(q);vec3 l=q/max(r,0.001);float a=1.0/(1.0+r*r*0.45);float k=max(dot(n,l),0.0)*0.85+0.15;
 L+=lc[i]*k*a;sp+=lc[i]*a*pow(max(dot(n,normalize(l+v)),0.0),32.0)*spec;}
@@ -1034,8 +1045,46 @@ return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.
 mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}
 void main(){if(leafy>0.5&&vnoise(sP*3.2)*0.6+vnoise(sP*9.0)*0.4>0.6)discard;
 vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);gl_FragColor=e;}`;
+  // Post-processing: bright pass, separable blur at quarter size, then FXAA + bloom + grade + vignette.
+  const PVS = `attribute vec2 aP;varying vec2 uv;void main(){uv=aP*0.5+0.5;gl_Position=vec4(aP,0.0,1.0);}`;
+  const PHEAD = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 uv;uniform sampler2D src;uniform vec2 px;`;
+  const BRIGHT_FS = PHEAD + `
+void main(){vec3 c=(texture2D(src,uv+px*vec2(-1.0,-1.0)).rgb+texture2D(src,uv+px*vec2(1.0,-1.0)).rgb+texture2D(src,uv+px*vec2(-1.0,1.0)).rgb+texture2D(src,uv+px*vec2(1.0,1.0)).rgb)*0.25;
+float l=dot(c,vec3(0.2126,0.7152,0.0722));gl_FragColor=vec4(c*smoothstep(0.72,1.0,l),1.0);}`;
+  const BLUR_FS = PHEAD + `uniform vec2 dir;
+void main(){vec2 o1=dir*px*1.3846,o2=dir*px*3.2308;
+vec3 c=texture2D(src,uv).rgb*0.227+(texture2D(src,uv+o1).rgb+texture2D(src,uv-o1).rgb)*0.316+(texture2D(src,uv+o2).rgb+texture2D(src,uv-o2).rgb)*0.0703;
+gl_FragColor=vec4(c,1.0);}`;
+  const COMPOSE_FS = PHEAD + `uniform sampler2D bloomT;uniform float bloomK,vig,warm;
+vec3 fxaa(vec2 p){vec3 W=vec3(0.299,0.587,0.114);
+vec3 cNW=texture2D(src,p+px*vec2(-1.0,-1.0)).rgb,cNE=texture2D(src,p+px*vec2(1.0,-1.0)).rgb,cSW=texture2D(src,p+px*vec2(-1.0,1.0)).rgb,cSE=texture2D(src,p+px*vec2(1.0,1.0)).rgb,cM=texture2D(src,p).rgb;
+float lNW=dot(cNW,W),lNE=dot(cNE,W),lSW=dot(cSW,W),lSE=dot(cSE,W),lM=dot(cM,W);
+float lMin=min(lM,min(min(lNW,lNE),min(lSW,lSE))),lMax=max(lM,max(max(lNW,lNE),max(lSW,lSE)));
+if(lMax-lMin<max(0.0312,lMax*0.125))return cM;
+vec2 d=vec2(-((lNW+lNE)-(lSW+lSE)),(lNW+lSW)-(lNE+lSE));
+float red=max((lNW+lNE+lSW+lSE)*0.03125,0.0078125);float rc=1.0/(min(abs(d.x),abs(d.y))+red);
+d=clamp(d*rc,-8.0,8.0)*px;
+vec3 a=0.5*(texture2D(src,p+d*(-0.1667)).rgb+texture2D(src,p+d*0.1667).rgb);
+vec3 b=a*0.5+0.25*(texture2D(src,p-d*0.5).rgb+texture2D(src,p+d*0.5).rgb);
+float lb=dot(b,W);return (lb<lMin||lb>lMax)?a:b;}
+void main(){vec3 c=fxaa(uv)+texture2D(bloomT,uv).rgb*bloomK;
+c=c/(1.0+max(c-1.0,0.0));
+c=mix(c,c*c*(3.0-2.0*c),0.18);c*=vec3(1.0+0.025*warm,1.0+0.006*warm,1.0-0.02*warm);
+vec2 q=uv-0.5;c*=1.0-vig*smoothstep(0.25,0.85,dot(q,q)*2.2);
+c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;
+gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);}`;
+  let post = null, quad3 = null;
+  // Quality: 'auto' starts on high and drops to 'low' if the device cannot keep up.
+  const TOUCH = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+  let quality = localStorage.getItem('last-cut.quality') || 'auto', tier = quality === 'low' ? 'low' : 'high';
+  let perf = {t:0, n:0, sum:0, done:quality !== 'auto'};
   // Sun shadows: one shadow map that follows the player outside and covers the whole flat indoors.
-  const SM = 2048;
+  let SM = 2048, shadowDepth = null;
   let sprog = null, SU = {}, shadowFB = null, shadowTex = null;
   let canvas, gl, prog, U = {}, A = {}, GPU = {}, dynamic = [], ready = false, fallback = false;
   function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s; }
@@ -1049,13 +1098,14 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
     return list.sort((a, b) => a.mode - b.mode);
   }
   function setupGL() {
-    prog = gl.createProgram(); gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    const deriv = gl.getExtension('OES_standard_derivatives');
+    prog = gl.createProgram(); gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, (deriv ? '#define BUMP 1\n' : '') + FS));
     ['aP', 'aN', 'aU', 'aC'].forEach((k, i) => gl.bindAttribLocation(prog, i, k)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
-    setupShadows();
+    setupShadows(); setupPost();
     gl.useProgram(prog);
     for (const k of ['aP', 'aN', 'aU', 'aC']) { A[k] = gl.getAttribLocation(prog, k); gl.enableVertexAttribArray(A[k]); }
-    for (const k of ['eTint', 'eye', 'cR', 'cU', 'cF', 'scale', 'clip', 'xf', 'tex', 'sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol', 'fog', 'spec', 'night', 'mode', 'addK', 'exposure', 'roomH', 'room', 'lvp', 'nOff', 'smap', 'smSize', 'useShadow', 'sBias', 'grime', 'envK']) U[k] = gl.getUniformLocation(prog, k);
+    for (const k of ['eTint', 'eye', 'cR', 'cU', 'cF', 'scale', 'clip', 'xf', 'tex', 'sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol', 'fog', 'spec', 'night', 'mode', 'addK', 'exposure', 'roomH', 'room', 'lvp', 'nOff', 'smap', 'smSize', 'useShadow', 'sBias', 'grime', 'envK', 'bump', 'bounce']) U[k] = gl.getUniformLocation(prog, k);
     U.lp = gl.getUniformLocation(prog, 'lp'); U.lc = gl.getUniformLocation(prog, 'lc');
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -1091,16 +1141,90 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
       gl.bindAttribLocation(sprog, 0, 'aP'); gl.linkProgram(sprog);
       if (!gl.getProgramParameter(sprog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(sprog));
       for (const k of ['xf', 'lvp', 'leafy']) SU[k] = gl.getUniformLocation(sprog, k);
-      shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SM, SM, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      const depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SM, SM);
-      shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('shadow framebuffer incomplete');
+      shadowTex = gl.createTexture(); shadowDepth = gl.createRenderbuffer(); shadowFB = gl.createFramebuffer();
+      sizeShadows(tier === 'low' ? 1024 : 2048);
     } catch (err) { console.warn('Sun shadows unavailable:', err); shadowFB = null; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  function sizeShadows(size) {
+    SM = size; gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SM, SM, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, shadowDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SM, SM);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowDepth);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('shadow framebuffer incomplete');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  // Render targets for post-processing; rebuilt when the canvas size changes.
+  function setupPost() {
+    try {
+      const mk = (fs) => { const pr = gl.createProgram(); gl.attachShader(pr, compile(gl.VERTEX_SHADER, PVS)); gl.attachShader(pr, compile(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(pr, 0, 'aP'); gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pr));
+        const u = {}; for (const k of ['src', 'px', 'dir', 'bloomT', 'bloomK', 'vig', 'warm']) u[k] = gl.getUniformLocation(pr, k); return {pr, u}; };
+      quad3 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad3); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      post = {bright:mk(BRIGHT_FS), blur:mk(BLUR_FS), compose:mk(COMPOSE_FS), w:0, h:0};
+    } catch (err) { console.warn('Post-processing unavailable:', err); post = null; }
+    gl.useProgram(prog);
+  }
+  function target(w, h, depth) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    let rb = null;
+    if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return {t, fb, rb, w, h, ok};
+  }
+  function sizePost(w, h) {
+    if (!post || (post.w === w && post.h === h)) return;
+    for (const k of ['scene', 'a', 'b']) { const r = post[k]; if (r) { gl.deleteTexture(r.t); gl.deleteFramebuffer(r.fb); if (r.rb) gl.deleteRenderbuffer(r.rb); } }
+    const bw = Math.max(1, Math.round(w / 4)), bh = Math.max(1, Math.round(h / 4));
+    post.scene = target(w, h, true); post.a = target(bw, bh); post.b = target(bw, bh); post.w = w; post.h = h;
+    if (!post.scene.ok || !post.a.ok || !post.b.ok) { console.warn('Post-processing targets incomplete'); post = null; }
+  }
+  function runPost(w, h, L) {
+    const draw = (p, out, src, setup) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null); gl.viewport(0, 0, out ? out.w : w, out ? out.h : h);
+      gl.useProgram(p.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(p.u.src, 0);
+      setup(p.u); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    for (const i of [1, 2, 3]) gl.disableVertexAttribArray(i);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad3); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    const {scene, a, b} = post;
+    draw(post.bright, a, scene, u => gl.uniform2f(u.px, 1 / scene.w, 1 / scene.h));
+    for (const s of [1, 2.2]) {
+      draw(post.blur, b, a, u => { gl.uniform2f(u.px, 1 / a.w, 1 / a.h); gl.uniform2f(u.dir, s, 0); });
+      draw(post.blur, a, b, u => { gl.uniform2f(u.px, 1 / b.w, 1 / b.h); gl.uniform2f(u.dir, 0, s); });
+    }
+    draw(post.compose, null, scene, u => {
+      gl.uniform2f(u.px, 1 / scene.w, 1 / scene.h); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, a.t); gl.uniform1i(u.bloomT, 1); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1f(u.bloomK, 0.42 + 0.5 * env.night); gl.uniform1f(u.vig, place === 'home' ? 0.32 : 0.24); gl.uniform1f(u.warm, 1 + env.night);
+    });
+    for (const i of [1, 2, 3]) gl.enableVertexAttribArray(i);
+    gl.enable(gl.DEPTH_TEST); gl.useProgram(prog);
+  }
+  function applyTier(next) {
+    tier = next;
+    if (shadowFB) sizeShadows(tier === 'low' ? 1024 : 2048);
+    resize(); changed();
+  }
+  function setQuality(q) {
+    if (!['auto', 'high', 'low'].includes(q)) return quality;
+    quality = q; localStorage.setItem('last-cut.quality', q); perf = {t:0, n:0, sum:0, done:q !== 'auto'};
+    if (ready && !fallback) applyTier(q === 'low' ? 'low' : 'high');
+    return quality;
+  }
+  // Auto quality: after a short warm-up, a sustained frame rate under ~24 fps drops to the light tier.
+  function watchPerf(dt) {
+    if (perf.done || !dt || document.hidden) return;
+    perf.t += dt; if (perf.t < 3) return;
+    perf.n++; perf.sum += dt;
+    if (perf.n >= 90) { perf.done = true; if (perf.sum / perf.n > 0.042 && tier !== 'low') { applyTier('low'); console.info('Graphics quality lowered for this device'); } }
   }
   // Orthographic light camera over the area that matters right now; snapped to whole texels so shadows do not shimmer.
   function lightMatrix(sunDir) {
@@ -1135,7 +1259,7 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
       if (d.mode !== mode) continue;
       const t = TEX[d.mat];
       gl.bindTexture(gl.TEXTURE_2D, t.gl);
-      gl.uniform1f(U.spec, t.spec || 0); gl.uniform1f(U.mode, t.mode); gl.uniform1f(U.grime, t.grime || 0);
+      gl.uniform1f(U.spec, t.spec || 0); gl.uniform1f(U.mode, t.mode); gl.uniform1f(U.grime, t.grime || 0); gl.uniform1f(U.bump, t.bump || 0);
       gl.uniform3fv(U.eTint, t.view ? env.viewTint : [1, 1, 1]);
       if (t.mode === 2) gl.uniform1f(U.addK, t.add === 'sun' ? env.sunK : env.night);
       gl.bindBuffer(gl.ARRAY_BUFFER, d.buf);
@@ -1172,6 +1296,7 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
       const nearest = units.reduce((a, u) => Math.abs(u.cx - px) < Math.abs(a.cx - px) ? u : a);
       lights.push([[nearest.cx - 0.85, 2.0, 4.2], scaleC([1, 0.78, 0.5], 0.9 * night)]);
     }
+    o.bounce = scaleC(mixc(o.sunCol, [1, 0.82, 0.62], place === 'home' ? 0.5 : 0.2), place === 'home' ? 0.085 : 0.05);
     o.skyTop = skyTop; o.skyHor = skyHor; o.cloudCol = mixc([1, 1, 1], [1, 0.78, 0.7], dusk);
     o.lights = lights; return o;
   }
@@ -1180,13 +1305,16 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
     const w = canvas.width, h = canvas.height, L = lighting();
     const objs = dynamic.filter(d => d.place === place && (!d.visible || d.visible()));
     const lm = renderShadows(L, objs);
+    if (tier === 'high' && post) sizePost(w, h);
+    const fx = tier === 'high' && post;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fx ? post.scene.fb : null);
     gl.viewport(0, 0, w, h);
     gl.clearColor(L.skyHor[0], L.skyHor[1], L.skyHor[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
     const F = [sy * cp, -sp, cy * cp], R = [cy, 0, -sy], Up = cross(F, R), f = focal();
     gl.uniform3f(U.eye, px, cameraHeight(), pz); gl.uniform3fv(U.cR, R); gl.uniform3fv(U.cU, Up); gl.uniform3fv(U.cF, F);
     gl.uniform2f(U.scale, 2 * f / w, 2 * f / h); gl.uniform2f(U.clip, 0.04, 260);
-    for (const k of ['sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol']) gl.uniform3fv(U[k], L[k]);
+    for (const k of ['sunDir', 'sunCol', 'skyAmb', 'gndAmb', 'fogCol', 'skyTop', 'skyHor', 'cloudCol', 'bounce']) gl.uniform3fv(U[k], L[k]);
     gl.uniform2fv(U.fog, L.fog); gl.uniform4fv(U.room, L.room); gl.uniform1f(U.roomH, L.roomH); gl.uniform1f(U.exposure, L.exposure);
     gl.uniform1f(U.night, env.night);
     const lp = [], lc = [];
@@ -1211,6 +1339,7 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); pass(1);
     gl.blendFunc(gl.ONE, gl.ONE); pass(2);
     gl.depthMask(true); gl.disable(gl.BLEND);
+    if (fx) runPost(w, h, L);
   }
   function drawFallback() {
     const c = canvas.getContext('2d'); if (!c) return;
@@ -1226,6 +1355,13 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
   const held = new Set(), handlers = [];
   // Holding Shift makes the player run (keyboard walking and click-to-walk alike).
   let shiftHeld = false, running = false, resumeLook = false;
+  // On-screen joystick: x strafes, y walks forward; pushing it to the rim runs.
+  const stick = {x:0, y:0};
+  function setStick(x, y) {
+    x = clamp(Number(x) || 0, -1, 1); y = clamp(Number(y) || 0, -1, 1);
+    if (Math.hypot(x, y) > 0.08 && !phone) { travel = []; autoGoal = null; nextGoal = null; }
+    stick.x = x; stick.y = y;
+  }
   const goals = {
     home:{
       exit:{x:3.37, z:5.91, look:[3.37, 6.55], aim:1.2, hit:[2.7, 0, 6.3, 4.05, 2.45, 6.6]},
@@ -1341,7 +1477,7 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
     syncMode('off');
   }
   function startMouseLook() {
-    if (!canvas || phone || modal()) return false;
+    if (!canvas || phone || modal() || TOUCH) return false;
     if (lookMode === 'locked') return true;
     stop(); activePointer = null; wantsLook = true;
     const attempt = ++lockAttempt;
@@ -1466,12 +1602,15 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
     }
     if (modal()) { if (wantsLook || lookMode !== 'off') { resumeLook = true; stopMouseLook(); } if (held.size || walk) { held.clear(); walk = false; changed(); } return; }
     advanceEdgeLook(dt);
-    const prev = walk; walk = false; running = shiftHeld && !phone;
+    const prev = walk; walk = false; const sm = Math.hypot(stick.x, stick.y); running = (shiftHeld || sm > 0.92) && !phone;
     const rot = Number(held.has('arrowright')) - Number(held.has('arrowleft'));
     if (rot) yaw = wrap(yaw + rot * dt * 1.9);
     if (!phone) {
       const f = Number(held.has('w') || held.has('arrowup')) - Number(held.has('s') || held.has('arrowdown')), a = Number(held.has('d')) - Number(held.has('a'));
-      if (f || a) {
+      if (sm > 0.08 && !f && !a) {
+        const speed = (running ? 4.6 : 2.5) * dt * Math.min(1, (sm - 0.08) / 0.7), dx = (Math.sin(yaw) * stick.y + Math.cos(yaw) * stick.x) / sm * speed, dz = (Math.cos(yaw) * stick.y - Math.sin(yaw) * stick.x) / sm * speed;
+        const ox = px, oz = pz; if (free(px + dx, pz)) px += dx; if (free(px, pz + dz)) pz += dz; walk = ox !== px || oz !== pz;
+      } else if (f || a) {
         const m = Math.hypot(f, a), speed = (running ? 4.6 : 2.5) * dt / m, dx = (Math.sin(yaw) * f + Math.cos(yaw) * a) * speed, dz = (Math.cos(yaw) * f - Math.sin(yaw) * a) * speed;
         const ox = px, oz = pz; if (free(px + dx, pz)) px += dx; if (free(px, pz + dz)) pz += dz; walk = ox !== px || oz !== pz;
       } else if (travel.length) {
@@ -1491,8 +1630,9 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
   }
   function resize() {
     const cw = Math.max(1, canvas.clientWidth || 640), ch = Math.max(1, canvas.clientHeight || 360);
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (cw * ch * dpr * dpr > 2.6e6) dpr = Math.sqrt(2.6e6 / (cw * ch));
+    const low = tier === 'low', budget = low ? (TOUCH ? 0.75e6 : 1.4e6) : (TOUCH ? 1.7e6 : 2.6e6);
+    let dpr = Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2);
+    if (cw * ch * dpr * dpr > budget) dpr = Math.sqrt(budget / (cw * ch));
     const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; if (fallback) drawFallback(); }
   }
@@ -1500,7 +1640,7 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
     raf = requestAnimationFrame(loop);
     if (document.hidden) { lastFrame = 0; return; }
     const dt = lastFrame ? Math.min((ms - lastFrame) / 1000, 0.09) : 0; lastFrame = ms; clock += dt;
-    resize(); advance(dt); render();
+    watchPerf(dt); resize(); advance(dt); render();
   }
   function init(callbacks = {}) {
     cancelAnimationFrame(raf); for (const fn of handlers.splice(0)) fn(); events = callbacks; canvas = document.getElementById('world');
@@ -1520,5 +1660,5 @@ vec4 e=fract(sD*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0
   function setMarkers(m) { markers = {...m}; }
   // Debug-only camera placement for visual checks (enabled with #debug in the URL).
   function debugPose(p) { if (!location.hash.includes('debug')) return false; stop(); phone = false; place = p.place || place; px = p.x ?? px; pz = p.z ?? pz; yaw = p.yaw ?? yaw; pitch = p.pitch ?? pitch; if (p.t !== undefined) { timeTarget = timeNow = p.t; } changed(); return true; }
-  window.World = {init, getState, setPhone, interact, moveTo, turn, startMouseLook, stopMouseLook, setTime, setMarkers, setSensitivity, getSensitivity:() => sensitivity, __pose:debugPose};
+  window.World = {init, getState, setPhone, interact, moveTo, turn, startMouseLook, stopMouseLook, setTime, setMarkers, setSensitivity, getSensitivity:() => sensitivity, setStick, setQuality, getQuality:() => ({quality, tier}), touch:TOUCH, __pose:debugPose};
 })();
