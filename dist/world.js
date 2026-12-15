@@ -629,35 +629,19 @@
     curtain(wx1 - 0.12, wx1 + 0.5, 0.3, 2.76, F - 0.14, '#efe5d2');
 
     // Sofa.
-    const sofa = '#8fa58a';
     shadowBlob(-2.05, 5.7, 4.6, 1.9, 0.5);
-    for (const x of [-3.75, -0.35]) for (const z of [5.12, 6.18]) cyl(x, 0, z, 0.03, 0.04, 0.14, 'grain', '#6e5039');
-    rbox(-3.92, 0.12, 5.05, -0.18, 0.46, 6.32, 0.08, 'fabric', sofa, {tile:0.6});
-    rbox(-3.8, 0.4, 5.95, -0.3, 0.98, 6.32, 0.1, 'fabric', sofa, {tile:0.6});
-    rbox(-3.98, 0.12, 5.02, -3.62, 0.72, 6.34, 0.12, 'fabric', sofa, {tile:0.6});
-    rbox(-0.48, 0.12, 5.02, -0.12, 0.72, 6.34, 0.12, 'fabric', sofa, {tile:0.6});
-    for (const [a, b] of [[-3.62, -2.06], [-2.04, -0.48]]) {
-      rbox(a, 0.42, 5.1, b, 0.62, 6.0, 0.08, 'fabric', '#9bb096', {tile:0.6});
-      rbox(a + 0.03, 0.58, 5.8, b - 0.03, 0.98, 6.06, 0.1, 'fabric', '#9bb096', {tile:0.6});
-    }
-    withT([-3.25, 0.82, 5.68], mul3(rotX(-0.3), rotZ(0.12)), () => rbox(-0.22, -0.2, -0.07, 0.22, 0.2, 0.07, 0.07, 'fabric', '#e3b55a', {tile:0.4}));
-    withT([-0.85, 0.8, 5.7], mul3(rotX(-0.28), rotZ(-0.15)), () => rbox(-0.2, -0.19, -0.065, 0.2, 0.19, 0.065, 0.065, 'plaid', '#ffffff', {tile:0.4}));
-    rbox(-1.1, 0.6, 5.25, -0.5, 0.64, 5.95, 0.02, 'plaid', '#ffffff', {tile:0.5});
+    // Sofa, armchair and cushions are photo-scanned models (see FURNITURE).
 
     // Rug and coffee table; the phone rests here whenever it is put down.
     box(-3.95, 0, 1.75, 0.45, 0.008, 4.62, 'fabric', '#e6d9c2', {tile:1, skip:'-y+y'});
     const rugUV = [[0, 0], [1, 0], [1, 1], [0, 1]];
     quad([-3.95, 0.0082, 1.75], [0.45, 0.0082, 1.75], [0.45, 0.0082, 4.62], [-3.95, 0.0082, 4.62], [0, 1, 0], 'rug', '#ffffff', rugUV);
     shadowBlob(-1.65, 3.25, 2.9, 1.5, 0.42, 0.012);
-    for (const x of [-2.7, -0.62]) for (const z of [2.88, 3.62]) cyl(x, 0, z, 0.03, 0.04, 0.42, 'grain', '#8a6446');
-    rbox(-2.85, 0.42, 2.74, -0.46, 0.48, 3.76, 0.02, 'grain', '#c69a6c');
-    rbox(-2.72, 0.12, 2.86, -0.6, 0.15, 3.64, 0.01, 'grain', '#b88d63');
-    rbox(-2.55, 0.48, 3.0, -2.15, 0.52, 3.28, 0.006, 'white', '#7f958b');
-    rbox(-2.52, 0.52, 3.02, -2.18, 0.55, 3.26, 0.006, 'white', '#d8b98f');
-    rbox(-2.5, 0.55, 3.04, -2.22, 0.575, 3.24, 0.006, 'white', '#b85d4c');
-    cyl(-1.0, 0.48, 3.1, 0.07, 0.07, 0.006, 'white', '#f2ede2');
-    cyl(-1.0, 0.486, 3.1, 0.035, 0.045, 0.075, 'white', '#f6f2ea', {capCol:'#8a5a33'});
-    pottedPlant(-0.75, 0.48, 3.45, 0.38, 'small', '#e9e2d6');
+    rbox(-2.2, 0.48, 3.0, -1.8, 0.52, 3.28, 0.006, 'white', '#7f958b');
+    rbox(-2.17, 0.52, 3.02, -1.83, 0.55, 3.26, 0.006, 'white', '#d8b98f');
+    rbox(-2.15, 0.55, 3.04, -1.87, 0.575, 3.24, 0.006, 'white', '#b85d4c');
+    cyl(-1.15, 0.48, 3.08, 0.07, 0.07, 0.006, 'white', '#f2ede2');
+    cyl(-1.15, 0.486, 3.08, 0.035, 0.045, 0.075, 'white', '#f6f2ea', {capCol:'#8a5a33'});
 
     // Floor lamp.
     shadowBlob(0.48, 5.62, 0.8, 0.8, 0.4);
@@ -690,27 +674,20 @@
     sph(3.85, 1.05, F - 0.1, 0.035, 0.035, 0.04, 'metal', '#caa25a');
     rbox(3.79, 1.03, F - 0.1, 3.95, 1.07, F - 0.08, 0.01, 'metal', '#caa25a');
     rbox(2.9, 0, 5.6, 3.85, 0.018, 6.2, 0.008, 'fabric', '#8a6b4f', {tile:0.3});
-    pottedPlant(2.42, 0, 6.08, 0.9, 'snake', '#e7e1d5');
     shadowBlob(2.42, 6.08, 0.7, 0.7, 0.4);
 
     // Left wall: sideboard with record player, art and a tall plant.
     shadowBlob(-4.35, 3.38, 0.9, 2.2, 0.38);
-    for (const z of [2.52, 4.22]) for (const x of [-4.6, -4.18]) cyl(x, 0, z, 0.02, 0.025, 0.18, 'grain', '#6e5039');
-    rbox(-4.66, 0.18, 2.43, -4.12, 0.85, 4.32, 0.02, 'grain', '#b78f6d');
-    for (const z of [2.9, 3.85]) rbox(-4.13, 0.25, z - 0.4, -4.11, 0.78, z + 0.4, 0.005, 'grain', '#a98263');
-    rbox(-4.55, 0.85, 2.75, -4.22, 0.95, 3.4, 0.015, 'white', '#3a3330');
-    cyl(-4.385, 0.95, 3.02, 0.13, 0.13, 0.01, 'record', '#ffffff', {capMat:'record'});
-    tube([-4.27, 0.97, 3.32], [-4.33, 0.98, 3.08], 0.006, 0.006, 'metal', '#c9c4bb');
-    pottedPlant(-4.38, 0.85, 3.95, 0.5, 'bush', '#e2d6c2');
+    rbox(-4.55, 0.54, 2.75, -4.22, 0.64, 3.4, 0.015, 'white', '#3a3330');
+    cyl(-4.385, 0.64, 3.02, 0.13, 0.13, 0.01, 'record', '#ffffff', {capMat:'record'});
+    tube([-4.27, 0.66, 3.32], [-4.33, 0.67, 3.08], 0.006, 0.006, 'metal', '#c9c4bb');
     frame(L + 0.01, 1.4, 3.3, 1.0, 0.8, '+x', 'print');
-    pottedPlant(-4.15, 0, 0.6, 1.15, 'monstera', '#c7785a');
     shadowBlob(-4.15, 0.6, 1.1, 1.1, 0.4);
 
     // Right wall: cabinet, art and a plant.
     shadowBlob(4.38, 2.85, 0.9, 1.9, 0.38);
     rbox(4.13, 0, 2.05, 4.66, 0.72, 3.68, 0.02, 'grain', '#c9a57f');
     for (const z of [2.45, 3.25]) sph(4.12, 0.52, z, 0.015, 0.015, 0.015, 'metal', '#caa25a');
-    pottedPlant(4.42, 0.72, 2.6, 0.5, 'small', '#ffffff');
     frame(R - 0.01, 1.35, 2.95, 0.6, 0.85, '-x', 'print2');
     rbox(4.5, 0.72, 3.15, 4.62, 0.98, 3.5, 0.01, 'white', '#c8463a');
 
@@ -721,9 +698,6 @@
     tube([-2.0, 2.64, N + 0.13], [1.75, 2.64, N + 0.13], 0.014, 0.014, 'metal', '#c9b28a');
     rbox(-1.2, 0.12, N + 0.02, 0.95, 0.7, N + 0.14, 0.02, 'metal', '#f1efe9');
     for (let x = -1.15; x < 0.9; x += 0.1) rbox(x, 0.14, N + 0.13, x + 0.05, 0.68, N + 0.16, 0.01, 'metal', '#f4f2ec');
-    withT([2.6, 2.15, N + 0.01], rotX(PI / 2), () => {
-      cyl(0, 0, 0, 0.19, 0.19, 0.04, 'white', '#3e3b36', {capMat:'clock', capCol:'#ffffff', seg:28});
-    });
 
     // Bed corner.
     shadowBlob(-3.6, -1.65, 2.6, 2.0, 0.45);
@@ -734,8 +708,6 @@
     rbox(-3.98, 0.6, -2.44, -3.75, 0.69, -0.86, 0.03, 'fabric', '#f6f3ee');
     for (const z of [-2.12, -1.18]) withT([-4.32, 0.7, z], rotZ(-0.25), () => rbox(-0.15, -0.08, -0.32, 0.15, 0.08, 0.32, 0.07, 'fabric', '#fbf8f1'));
     rbox(-3.4, 0.66, -2.2, -2.9, 0.7, -1.4, 0.02, 'plaid', '#ffffff', {tile:0.4});
-    rbox(-4.66, 0, -0.75, -4.16, 0.55, -0.3, 0.02, 'grain', '#b48d68');
-    rbox(-4.6, 0.3, -0.71, -4.62, 0.5, -0.34, 0.005, 'grain', '#a98263');
     cyl(-4.42, 0.55, -0.52, 0.06, 0.04, 0.18, 'white', '#efe9dd');
     sph(-4.42, 0.8, -0.52, 0.11, 0.1, 0.11, 'fabric', '#f8ead0', {e:2});
 
@@ -743,15 +715,7 @@
     shadowBlob(4.05, -1.85, 1.6, 1.6, 0.42);
     rbox(3.55, 0.72, -2.47, 4.66, 0.76, -1.22, 0.015, 'grain', '#d6b48c');
     for (const x of [3.6, 4.6]) for (const z of [-2.42, -1.28]) cyl(x, 0, z, 0.022, 0.022, 0.72, 'metal', '#3c3a36');
-    rbox(3.9, 0.76, -2.0, 4.25, 0.775, -1.6, 0.008, 'metal', '#b9bcc0');
-    withT([4.28, 0.775, -1.8], rotZ(1.35), () => {
-      rbox(0, -0.008, -0.2, 0.25, 0.01, 0.2, 0.006, 'metal', '#b9bcc0');
-      quad([0.012, 0.0105, 0.185], [0.012, 0.0105, -0.185], [0.238, 0.0105, -0.185], [0.238, 0.0105, 0.185], [0, 1, 0], 'laptop', '#ffffff', [[0, 0], [1, 0], [1, 1], [0, 1]], 0.85);
-    });
     cyl(3.72, 0.76, -2.25, 0.045, 0.045, 0.1, 'white', '#c8463a', {capCol:'#5a3a22'});
-    rbox(2.95, 0.44, -2.1, 3.45, 0.5, -1.5, 0.04, 'fabric', '#d9a066');
-    rbox(2.92, 0.5, -2.12, 2.99, 1.0, -1.48, 0.03, 'fabric', '#d9a066');
-    for (const x of [3.0, 3.4]) for (const z of [-2.05, -1.55]) cyl(x, 0, z, 0.018, 0.018, 0.45, 'metal', '#3c3a36');
 
     cyl(0, H - 0.05, 2.0, 0.36, 0.36, 0.05, 'white', '#f7f2e8', {e:2});
     blockers.home = [[-3.99, 4.95, -0.1, 6.4], [-2.92, 2.65, -0.38, 3.86], [0.69, 5.9, 2.21, 6.5], [-4.67, 2.32, -4.05, 4.45], [-4.6, 0.15, -3.7, 1.05],
@@ -989,6 +953,23 @@ mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3
     bark:{set:'bark_brown_02', rep:1},
     fabric:{set:'denmin_fabric_02', rep:2.5, keepMap:true}
   };
+  // Photo-scanned furniture for the flat (Poly Haven, CC0): file, x, y, z, yaw (0 faces +z), scale.
+  const FURNITURE = [
+    ['Sofa_01', -2.5, 0, 5.92, PI, 1.25],
+    ['throw_pillows_01', -2.5, 0.5, 5.95, PI, 1.05],
+    ['modern_arm_chair_01', -0.72, 0, 5.55, -2.75, 1],
+    ['modern_coffee_table_01', -1.65, 0, 3.25, PI / 2, 1.23],
+    ['potted_plant_04', -0.98, 0.48, 3.48, 0.6, 1],
+    ['modern_wooden_cabinet', -4.45, 0, 3.38, PI / 2, 0.8],
+    ['ceramic_vase_01', -4.42, 0.54, 4.05, 0, 0.9],
+    ['potted_plant_01', -4.1, 0, 0.6, 0.4, 0.92],
+    ['potted_plant_02', 2.42, 0, 6.05, 2.2, 1.05],
+    ['potted_plant_04', 4.42, 0.72, 2.6, -0.8, 1.1],
+    ['side_table_01', -4.42, 0, -0.52, PI / 2, 0.95],
+    ['wall_clock', 2.6, 2.15, -2.55, 0, 1.2],
+    ['classic_laptop', 4.15, 0.76, -1.8, -PI / 2, 0.5],
+    ['dining_chair_02', 3.15, 0, -1.8, PI / 2, 1]
+  ];
   // Realistic people (Microsoft Rocketbox, MIT): avatar file and matching idle animation.
   const AVATARS = {neighbor1:['f14', 'f'], neighbor2:['m10', 'm'], neighbor3:['m14', 'm'], shop:['m07', 'm']};
   const lin = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
@@ -1139,7 +1120,7 @@ s=mix(s,cloudCol*(0.92+0.2*sd),texture2D(map,vUv).r*0.85*smoothstep(-0.02,0.12,h
       const obj = new T.Mesh(mkGeo, new T.MeshBasicMaterial({color:0xffc53d, toneMapped:false, fog:false, transparent:true, opacity:0.85})); root.add(obj);
       dynamic.push({place:'street', id:'mark-' + id, target:id, x, y, z, yaw:0, obj, marker:true, visible:() => !!markers[id]});
     }
-    loadSky(); loadPeople(); setupComposer(); applyTier(tier);
+    loadSky(); loadPeople(); loadFurniture(); setupComposer(); applyTier(tier);
   }
   function loadSky() {
     const T = X.THREE;
@@ -1147,6 +1128,17 @@ s=mix(s,cloudCol*(0.92+0.2*sd),texture2D(map,vUv).r*0.85*smoothstep(-0.02,0.12,h
       tx.mapping = T.EquirectangularReflectionMapping;
       const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(tx).texture; tx.dispose(); pm.dispose();
     }, undefined, err => console.warn('Sky lighting unavailable:', err));
+  }
+  function loadFurniture() {
+    const T = X.THREE, loader = new X.GLTFLoader(), cache = {};
+    for (const [file, x, y, z, yaw, s] of FURNITURE) {
+      const holder = new T.Group(); holder.position.set(x, y, z); holder.rotation.y = yaw; holder.scale.setScalar(s); places.home.add(holder);
+      (cache[file] ||= new Promise((ok, no) => loader.load('assets/furniture/' + file + '.glb', ok, undefined, no))).then(g => {
+        const model = g.scene.clone(); model.scale.x = -1; // undo the world mirror
+        model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        holder.add(model);
+      }).catch(err => console.warn('Furniture unavailable:', file, err));
+    }
   }
   function loadPeople() {
     const T = X.THREE, loader = new X.GLTFLoader(), get = url => new Promise((ok, no) => loader.load(url, ok, undefined, no));

@@ -104,7 +104,7 @@ dist/                 游戏本体（静态网页）
   ui.js               界面：手机、对话框、任务栏、新手教程、设置
   game.css            样式
   gain-fx.js/.css     进度上涨时的动画效果
-  assets/             插画与图标；people/ 写实人物，materials/ 照片材质与天空
+  assets/             插画与图标；people/ 写实人物，materials/ 照片材质与天空，furniture/ 写实家具
   vendor/three/       three.js r187
 desktop/              Windows 桌面版（Electron）
   main.js             窗口、全屏设置的保存
@@ -112,4 +112,4 @@ desktop/              Windows 桌面版（Electron）
   scripts/            打包前复制游戏文件、生成图标
 ```
 
-3D 场景用 [three.js](https://threejs.org) 渲染：物理材质、太阳阴影、泛光和基于天空图的环境光。房间和街道的几何体仍由 `world.js` 用代码生成。地板、墙面、路面、砖墙等换成了 [Poly Haven](https://polyhaven.com) 的照片材质（CC0），街坊是 [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) 的写实人物（MIT），带呼吸待机动作。素材来源与许可证见 `dist/assets/CREDITS.md`。
+3D 场景用 [three.js](https://threejs.org) 渲染：物理材质、太阳阴影、泛光和基于天空图的环境光。房间和街道的几何体仍由 `world.js` 用代码生成。地板、墙面、路面、砖墙等换成了 [Poly Haven](https://polyhaven.com) 的照片材质（CC0），沙发、茶几、柜子、绿植、挂钟等家具也换成了 Poly Haven 的写实模型（CC0），街坊是 [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) 的写实人物（MIT），带呼吸待机动作。素材来源与许可证见 `dist/assets/CREDITS.md`。
