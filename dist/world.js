@@ -973,7 +973,7 @@
   let canvas, X = null, renderer = null, scene, camera, root, sun, hemi, composer = null, bloom = null, skyMat = null, sizeKey = '';
   let dynamic = [], ready = false, fallback = false;
   const places = {}, mats = {}, lamps = [], mixers = [], canvasTex = new Map(), pbrSets = {};
-  const U3 = {night:{value:0}, tint:{value:null}, white:{value:null}, ek:{value:2.4}};
+  const U3 = {night:{value:0}, tint:{value:null}, white:{value:null}, ek:{value:1.7}};
   const NOISE = `float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
 return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y),
@@ -1123,7 +1123,7 @@ s=mix(s,cloudCol*(0.92+0.2*sd),texture2D(map,vUv).r*0.85*smoothstep(-0.02,0.12,h
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.025; sun.shadow.camera.near = 1; sun.shadow.camera.far = 140;
     root.add(sun, sun.target);
     hemi = new T.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi);
-    for (let i = 0; i < 4; i++) { const l = new T.PointLight(0xffffff, 0, 14, 2); root.add(l); lamps.push(l); }
+    for (let i = 0; i < 4; i++) { const l = new T.PointLight(0xffffff, 0, 9, 2); root.add(l); lamps.push(l); }
     // People start as the simple figures and switch to the realistic avatars once those load.
     const ppl = [
       {id:'neighbor1', x:-3.85, z:3.95, mesh:person({hair:'#5c5653', top:'#6f8a5b', shirt:'#d9785a', pants:'#5a5550', pose:'mug', hairStyle:'curly', blush:true, s:0.95})},
@@ -1171,7 +1171,7 @@ s=mix(s,cloudCol*(0.92+0.2*sd),texture2D(map,vUv).r*0.85*smoothstep(-0.02,0.12,h
     try {
       composer = new X.EffectComposer(renderer, new T.WebGLRenderTarget(1, 1, {type:T.HalfFloatType, samples:4}));
       composer.addPass(new X.RenderPass(scene, camera));
-      bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.28, 0.5, 0.9); composer.addPass(bloom);
+      bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.12, 0.35, 1.25); composer.addPass(bloom);
       composer.addPass(new X.OutputPass());
     } catch (err) { console.warn('Post-processing unavailable:', err); composer = null; }
   }
@@ -1226,30 +1226,30 @@ s=mix(s,cloudCol*(0.92+0.2*sd),texture2D(map,vUv).r*0.85*smoothstep(-0.02,0.12,h
   function applyLighting(L) {
     const T = X.THREE, c = i => tmpC[i] || (tmpC[i] = new T.Color());
     const peak = v => Math.max(v[0], v[1], v[2], 1e-4);
-    const sp = peak(L.sunCol); setLin(sun.color, L.sunCol.map(v => v / sp)); sun.intensity = sp * PI * 0.62;
+    const sp = peak(L.sunCol); setLin(sun.color, L.sunCol.map(v => v / sp)); sun.intensity = sp * PI * (place === 'home' ? 0.5 : 0.42);
     const home = place === 'home', hw = home ? 7.4 : 22;
     const cx = home ? 0 : px + Math.sin(yaw) * 12, cz = home ? 2 : pz + Math.cos(yaw) * 12;
     sun.target.position.set(cx, home ? 1.5 : 0, cz); sun.position.set(cx + L.sunDir[0] * 60, (home ? 1.5 : 0) + L.sunDir[1] * 60, cz + L.sunDir[2] * 60);
     const sc = sun.shadow.camera;
     if (sc.right !== hw) { sc.left = -hw; sc.right = hw; sc.top = hw; sc.bottom = -hw; sc.updateProjectionMatrix(); }
     sun.shadow.normalBias = home ? 0.015 : 0.03;
-    setLin(hemi.color, L.skyAmb); setLin(hemi.groundColor, L.gndAmb); hemi.intensity = PI * (home ? 0.42 : 0.5) * (1 - 0.55 * env.night);
-    scene.environmentIntensity = (home ? 0.18 : 0.55) * (1 - 0.75 * env.night);
+    setLin(hemi.color, L.skyAmb); setLin(hemi.groundColor, L.gndAmb); hemi.intensity = PI * (home ? 0.45 : 0.36) * (1 - (home ? 0.3 : 0.55) * env.night);
+    scene.environmentIntensity = (home ? 0.14 : 0.32) * (1 - 0.75 * env.night);
     for (let i = 0; i < 4; i++) {
       const l = L.lights[i], lamp = lamps[i];
       if (!l) { lamp.intensity = 0; continue; }
-      const p = peak(l[1]); lamp.position.set(l[0][0], l[0][1], l[0][2]); setLin(lamp.color, l[1].map(v => v / p)); lamp.intensity = p * 14;
+      const p = peak(l[1]); lamp.position.set(l[0][0], l[0][1], l[0][2]); setLin(lamp.color, l[1].map(v => v / p)); lamp.intensity = p * (home ? 2.8 : 5);
     }
     setLin(scene.fog.color, L.fogCol); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1];
-    renderer.toneMappingExposure = L.exposure * 1.05;
+    renderer.toneMappingExposure = L.exposure * 0.92;
     U3.night.value = env.night; setLin(U3.tint.value, env.viewTint);
     if (skyMat) {
       const u = skyMat.uniforms;
       u.sunDir.value.set(-L.sunDir[0], L.sunDir[1], L.sunDir[2]);
-      const sk = 1.25 * (1 - 0.6 * env.night); setLin(u.sunCol.value, L.sunCol, 0.8); setLin(u.skyTop.value, L.skyTop, sk); setLin(u.skyHor.value, L.skyHor, sk); setLin(u.cloudCol.value, L.cloudCol, sk * 1.05);
+      const sk = 1.0 * (1 - 0.6 * env.night); setLin(u.sunCol.value, L.sunCol, 0.8); setLin(u.skyTop.value, L.skyTop, sk); setLin(u.skyHor.value, L.skyHor, sk); setLin(u.cloudCol.value, L.cloudCol, sk * 1.05);
     }
-    for (const m of Object.values(mats)) if (m.userData.add) m.opacity = m.userData.add === 'sun' ? env.sunK : env.night;
-    if (bloom) bloom.strength = 0.22 + 0.45 * env.night;
+    for (const m of Object.values(mats)) if (m.userData.add) m.opacity = (m.userData.add === 'sun' ? env.sunK : env.night) * 0.45;
+    if (bloom) bloom.strength = 0.1 + 0.12 * env.night;
   }
   function render() {
     if (!ready || fallback) return;
