@@ -1,0 +1,30 @@
+# Unreal Engine build output and caches
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+Packaged/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# IDE files generated from the .uproject
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.code-workspace
+
+# Epic template content copied from the engine (UE_5.x/Templates/TemplateResources/Standard).
+# Not redistributed in this public repo; copy it locally as described in README.md.
+Content/ArchVis/
+Content/ConceptCar/
+Content/Building/
+Content/Vehicles/
+Content/Geometry/
